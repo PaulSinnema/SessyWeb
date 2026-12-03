@@ -11,6 +11,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Entries
 **Added**, **Changed**, **Fixed** and **Removed**. Versions before v1.0.78 are documented in
 `CLAUDE.md` and the git history.
 
+## [v1.0.221] — 2026-12-03
+
+### Fixed
+- **Settings → Taxes / Investments:** editing a row showed amounts with a `.` while saving expected a
+  `,`. The edit fields now display amounts in Dutch notation (comma), the same as they are read.
+
 ## [v1.0.220] — 2026-11-25
 
 ### Changed

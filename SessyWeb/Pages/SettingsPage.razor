@@ -552,12 +552,12 @@
                             </RadzenDataGridColumn>
                             <RadzenDataGridColumn Property="@nameof(Investment.AmountEur)" Title="@T("Amount (€)")" FormatString="{0:F2}">
                                 <EditTemplate Context="inv">
-                                    <RadzenNumeric @bind-Value="inv.AmountEur" Style="width:100%" />
+                                    <RadzenNumeric @bind-Value="inv.AmountEur" Style="width:100%" Format="0.##" />
                                 </EditTemplate>
                             </RadzenDataGridColumn>
                             <RadzenDataGridColumn Property="@nameof(Investment.SubsidyEur)" Title="@T("Subsidy (€)")" FormatString="{0:F2}">
                                 <EditTemplate Context="inv">
-                                    <RadzenNumeric @bind-Value="inv.SubsidyEur" Style="width:100%" />
+                                    <RadzenNumeric @bind-Value="inv.SubsidyEur" Style="width:100%" Format="0.##" />
                                 </EditTemplate>
                             </RadzenDataGridColumn>
                             <RadzenDataGridColumn Property="@nameof(Investment.NetAmountEur)" Title="@T("Net (€)")" FormatString="{0:F2}">
@@ -580,7 +580,7 @@
                             </RadzenDataGridColumn>
                             <RadzenDataGridColumn Property="@nameof(Investment.EstimatedAnnualSavingsEur)" Title="@T("Est. savings (€/yr)")" FormatString="{0:F2}">
                                 <EditTemplate Context="inv">
-                                    <RadzenNumeric @bind-Value="inv.EstimatedAnnualSavingsEur" Style="width:100%" />
+                                    <RadzenNumeric @bind-Value="inv.EstimatedAnnualSavingsEur" Style="width:100%" Format="0.##" />
                                 </EditTemplate>
                             </RadzenDataGridColumn>
                             <RadzenDataGridColumn Property="@nameof(Investment.SavingsDescription)" Title="@T("Savings description")">
@@ -652,27 +652,27 @@
                             </RadzenDataGridColumn>
                             <RadzenDataGridColumn Property="@nameof(Taxes.EnergyTax)" Title="@T("Energy tax")">
                                 <EditTemplate Context="t">
-                                    <RadzenNumeric @bind-Value="t.EnergyTax" Style="width:100%" />
+                                    <RadzenNumeric @bind-Value="t.EnergyTax" Style="width:100%" Format="0.######" />
                                 </EditTemplate>
                             </RadzenDataGridColumn>
                             <RadzenDataGridColumn Property="@nameof(Taxes.ValueAddedTax)" Title="@T("Value added tax")">
                                 <EditTemplate Context="t">
-                                    <RadzenNumeric @bind-Value="t.ValueAddedTax" Style="width:100%" />
+                                    <RadzenNumeric @bind-Value="t.ValueAddedTax" Style="width:100%" Format="0.######" />
                                 </EditTemplate>
                             </RadzenDataGridColumn>
                             <RadzenDataGridColumn Property="@nameof(Taxes.TaxReduction)" Title="@T("Tax reduction")">
                                 <EditTemplate Context="t">
-                                    <RadzenNumeric @bind-Value="t.TaxReduction" Style="width:100%" />
+                                    <RadzenNumeric @bind-Value="t.TaxReduction" Style="width:100%" Format="0.######" />
                                 </EditTemplate>
                             </RadzenDataGridColumn>
                             <RadzenDataGridColumn Property="@nameof(Taxes.PurchaseCompensation)" Title="@T("Purchase compensation")">
                                 <EditTemplate Context="t">
-                                    <RadzenNumeric @bind-Value="t.PurchaseCompensation" Style="width:100%" />
+                                    <RadzenNumeric @bind-Value="t.PurchaseCompensation" Style="width:100%" Format="0.######" />
                                 </EditTemplate>
                             </RadzenDataGridColumn>
                             <RadzenDataGridColumn Property="@nameof(Taxes.ReturnDeliveryCompensation)" Title="@T("Return delivery costs (positive)")">
                                 <EditTemplate Context="t">
-                                    <RadzenNumeric @bind-Value="t.ReturnDeliveryCompensation" Style="width:100%" />
+                                    <RadzenNumeric @bind-Value="t.ReturnDeliveryCompensation" Style="width:100%" Format="0.######" />
                                 </EditTemplate>
                             </RadzenDataGridColumn>
                             <RadzenDataGridColumn Property="@nameof(Taxes.SolarBonusPercentage)" Title="@T("Solar bonus (%)")">
@@ -682,17 +682,17 @@
                             </RadzenDataGridColumn>
                             <RadzenDataGridColumn Property="@nameof(Taxes.NetManagementCost)" Title="@T("Net management cost")">
                                 <EditTemplate Context="t">
-                                    <RadzenNumeric @bind-Value="t.NetManagementCost" Style="width:100%" />
+                                    <RadzenNumeric @bind-Value="t.NetManagementCost" Style="width:100%" Format="0.######" />
                                 </EditTemplate>
                             </RadzenDataGridColumn>
                             <RadzenDataGridColumn Property="@nameof(Taxes.FixedTransportFee)" Title="@T("Fixed transport fee")">
                                 <EditTemplate Context="t">
-                                    <RadzenNumeric @bind-Value="t.FixedTransportFee" Style="width:100%" />
+                                    <RadzenNumeric @bind-Value="t.FixedTransportFee" Style="width:100%" Format="0.######" />
                                 </EditTemplate>
                             </RadzenDataGridColumn>
                             <RadzenDataGridColumn Property="@nameof(Taxes.CapacityTransportFee)" Title="@T("Capacity transport fee")">
                                 <EditTemplate Context="t">
-                                    <RadzenNumeric @bind-Value="t.CapacityTransportFee" Style="width:100%" />
+                                    <RadzenNumeric @bind-Value="t.CapacityTransportFee" Style="width:100%" Format="0.######" />
                                 </EditTemplate>
                             </RadzenDataGridColumn>
                             <RadzenDataGridColumn Property="@nameof(Taxes.Netting)" Title="@T("Netting")">
