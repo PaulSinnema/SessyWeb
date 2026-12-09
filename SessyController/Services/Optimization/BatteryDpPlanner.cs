@@ -149,7 +149,7 @@ namespace SessyController.Services.Optimization
                     double surplusT = Math.Max(0.0, -pricePoints[t].NetLoadWh / 1000.0);
                     bool exports = pricePoints[t].SellEurPerKWh > roundTrip * (bestFuture - cycleCost) + 0.02;
                     mustStore[t] = surplusT > Eps && !exports;
-                    bestFuture = Math.Max(bestFuture, Math.Max(pricePoints[t].BuyEurPerKWh, pricePoints[t].SellEurPerKWh));
+                    bestFuture = Math.Max(bestFuture, Math.Max(pricePoints[t].BuyEurPerKWh, pricePoints[t].BatterySell()));
                 }
             }
 
@@ -178,7 +178,7 @@ namespace SessyController.Services.Optimization
                 double netLoad = p.NetLoadWh / 1000.0;
                 double surplus = netLoad < 0 ? -netLoad : 0.0;
                 double deficit = netLoad > 0 ? netLoad : 0.0;
-                double import, export, socNext;
+                double import, export, socNext, batteryExport = 0.0;
 
                 if (chargeAc > Eps)
                 {
@@ -197,17 +197,19 @@ namespace SessyController.Services.Optimization
                     socNext = soc - disAc / disEffFor(disAc);
                     if (socNext < minSoc[t] - Eps) return (0, 0, false);
                     double toHouse = Math.Min(disAc, deficit);
-                    double batteryExport = disAc - toHouse;
+                    batteryExport = disAc - toHouse;
                     if (batteryExport > Eps && (!opt.AllowExport || p.ReserveOnly)) return (0, 0, false);
                     import = deficit - toHouse;
-                    export = surplus + batteryExport;
+                    export = surplus;
                 }
                 else
                 {
                     socNext = soc; import = deficit; export = surplus;
                 }
 
-                double reward = export * p.SellEurPerKWh - import * p.BuyEurPerKWh - disAc * cycleCost;
+                // The storage tax refund needs the energy's origin, which the DP does not track; the
+                // greedy's DecisionValue adds it when the seeded schedule is compared.
+                double reward = export * p.SellEurPerKWh + batteryExport * p.BatterySell() - import * p.BuyEurPerKWh - disAc * cycleCost;
                 return (reward, Clamp(socNext, 0.0, capacity), true);
             }
 

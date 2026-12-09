@@ -20,6 +20,7 @@ namespace SessyController.Services
     {
         private readonly IConfiguration _configuration;
         private readonly TaxesDataService _taxesDataService;
+        private readonly TariffTimelineService _tariffTimelineService;
         private readonly IGasPricesDataService _gasPricesDataService;
         private readonly IGasPriceService _epexPricesService;
         private readonly TimeZoneService _timeZoneService;
@@ -54,6 +55,7 @@ namespace SessyController.Services
         public ConfigurationCheckService(
             IConfiguration configuration,
             TaxesDataService taxesDataService,
+            TariffTimelineService tariffTimelineService,
             IGasPricesDataService gasPricesDataService,
             IGasPriceService epexPricesService,
             TimeZoneService timeZoneService,
@@ -96,6 +98,7 @@ namespace SessyController.Services
             _batteryConfig = batteryConfig;
             _configuration = configuration;
             _taxesDataService = taxesDataService;
+            _tariffTimelineService = tariffTimelineService;
             _gasPricesDataService = gasPricesDataService;
             _epexPricesService = epexPricesService;
             _timeZoneService = timeZoneService;
@@ -763,17 +766,42 @@ namespace SessyController.Services
                 });
             }
 
-            // Return delivery costs are entered positive; negative means a compensation, which is rare.
-            if (taxes.ReturnDeliveryCompensation < 0.0)
+            // Supplier terms live in their own table since v1.0.222.
+            var tariffs = await _tariffTimelineService.LoadAsync();
+            var supplier = tariffs.SupplierAt(now);
+            var terms = tariffs.TermsAt(now);
+            if (supplier == null)
             {
                 checks.Add(new ConfigurationCheck
                 {
                     Severity = CheckSeverity.Warning,
-                    Title = "Return delivery costs are negative",
-                    Description = $"Return delivery costs are € {taxes.ReturnDeliveryCompensation:F5}/kWh. Are you sure this should be negative? " +
-                                  "A positive value is a cost the supplier deducts per kWh you return; a negative value is a compensation " +
-                                  "it pays on top (e.g. Zonneplan) and raises the selling price.",
-                    ActionLabel = "Go to Taxes"
+                    Title = "No energy supplier",
+                    Description = "No supplier contract applies now, so prices are calculated without purchase or return compensation. " +
+                                  "Add a contract in Settings → Suppliers.",
+                    ActionLabel = "Go to Suppliers"
+                });
+            }
+            else if (ReferenceEquals(terms, TariffTimeline.NoTerms))
+            {
+                checks.Add(new ConfigurationCheck
+                {
+                    Severity = CheckSeverity.Warning,
+                    Title = "No supplier terms",
+                    Description = $"{supplier.Name} has no terms valid now, so prices are calculated without purchase or return compensation. " +
+                                  "Add terms to the supplier in Settings → Suppliers.",
+                    ActionLabel = "Go to Suppliers"
+                });
+            }
+            else if (!taxes.Netting && !terms.BatteryTaxCorrection)
+            {
+                checks.Add(new ConfigurationCheck
+                {
+                    Severity = CheckSeverity.Info,
+                    Title = "No energy tax refund on battery trading",
+                    Description = $"Netting has ended and {supplier.Name} is not set to refund the energy tax on grid electricity your battery " +
+                                  "stores and returns. The planner therefore only trades on spreads that beat the full energy tax. " +
+                                  "Switch it on in Settings → Suppliers once your supplier applies the correction.",
+                    ActionLabel = "Go to Suppliers"
                 });
             }
         }

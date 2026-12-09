@@ -1,4 +1,4 @@
-﻿# Settings reference
+# Settings reference
 
 Every setting on the **Settings** page in the SessyWeb UI, tab by tab, with its default and what it
 does. These take effect immediately — no restart. Values that live in `appsettings.json` instead (the
@@ -102,13 +102,28 @@ These tabs manage data or expose tools rather than plain settings:
   return-on-investment figures are broken down by.
 - **Investments** — the cost and, for the battery, the cycle life of each investment. Feeds the
   calculated cycle cost and the payback/ROI statistics.
-- **Taxes** — the tax and tariff components that turn a raw EPEX price into the all-in buy/sell price
-  the planner and statistics use. All amounts excl. VAT; *Return delivery costs* as a **positive**
-  number when the supplier deducts them, **negative** when it pays a compensation per kWh returned
-  (e.g. Zonneplan). Tips & Checks asks you to confirm a negative value. *Solar bonus (%)* is a
-  percentage some suppliers (Zonneplan's Zonnebonus) pay on top of the market price plus *Return
-  delivery costs* for return delivery between sunrise and sunset, while the market price is
-  positive. 0 (default) = no bonus.
+- **Taxes** — what the government and grid operator charge (energy tax, VAT, netting, fixed fees,
+  gas taxes), valid from a date. Together with the supplier below it turns a raw EPEX price into the
+  all-in buy/sell price the planner and statistics use. All amounts excl. VAT.
+- **Suppliers** — two grids. *Contracts*: which supplier applies from which date (the newest
+  contract on or before a quarter counts, independent of the Taxes rows). *Energy suppliers*: just
+  the name; expand a supplier to see its *terms* per start date, excl. VAT. When the terms change
+  (e.g. Frank Energie's Slim Terugleveren switched on), add a terms row from that date — the
+  contract stays the same. The newest terms on or before a quarter count. A new terms row starts as
+  a copy of the newest one. Pre-filled: Zonneplan and Frank Energie.
+  - *Purchase compensation* — what the supplier adds per kWh bought.
+  - *Return delivery costs (positive)* — positive when the supplier deducts per kWh returned,
+    negative when it pays a compensation.
+  - *Solar bonus (%)* — paid on top of market price plus return compensation for return delivery
+    between sunrise and sunset at a positive market price. 0 = none.
+  - *Bonus on battery export* — whether that bonus also counts for energy the home battery returns
+    (Zonneplan: no). Off = only returned solar earns it.
+  - *Supplier curtails at negative prices* — the supplier switches the inverter down itself (Slim
+    Terugleveren). Hours with a negative selling price are then left out of the panel-ageing figure.
+  - *Battery tax correction* — the supplier refunds the energy tax on grid electricity the battery
+    stores and returns (only without netting, from 2027). The planner then counts the refund on
+    grid-charged energy it returns; never on stored solar.
+  A supplier that a contract uses cannot be deleted; deleting a supplier also deletes its terms.
 - **Who's in control** — shows which controller is driving the batteries (SessyWeb, Charged, or the
   provider) and the handover state.
 - **Tips & Checks** — diagnostics: configuration problems, stale data, and planner sanity checks. A

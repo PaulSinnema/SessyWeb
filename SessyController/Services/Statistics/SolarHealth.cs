@@ -22,21 +22,31 @@
         /// <summary>Beyond this a forecast says nothing useful.</summary>
         private const double MaxForecastYears = 100.0;
 
-        /// <summary>Monthly performance ratio, the year-on-year fade and when output reaches EndOfLifePercent.</summary>
+        /// <summary>
+        /// Monthly performance ratio, the year-on-year fade and when output reaches EndOfLifePercent.
+        /// excludedHours (hour starts) are left out of production and radiation alike.
+        /// </summary>
         public static SolarHealth? Estimate(IReadOnlyDictionary<DateTime, double> solarKWhByQuarter,
                                             IReadOnlyDictionary<(DateTime Date, int Hour), double> radiationByHour,
-                                            double kWp, DateTime now)
+                                            double kWp, DateTime now,
+                                            IReadOnlySet<DateTime>? excludedHours = null)
         {
             if (kWp <= 0.0 || solarKWhByQuarter.Count == 0 || radiationByHour.Count == 0)
                 return null;
 
             var thisMonth = new DateTime(now.Year, now.Month, 1);
 
+            // Hours the inverter may have been throttled (negative price) say nothing about the panels:
+            // left out on both sides, so the ratio of the rest of the month stays fair.
+            bool Excluded(DateTime hour) => excludedHours != null && excludedHours.Contains(hour);
+
             var produced = solarKWhByQuarter
+                .Where(kv => !Excluded(new DateTime(kv.Key.Year, kv.Key.Month, kv.Key.Day, kv.Key.Hour, 0, 0)))
                 .GroupBy(kv => new DateTime(kv.Key.Year, kv.Key.Month, 1))
                 .ToDictionary(g => g.Key, g => g.Sum(kv => kv.Value));
 
             var theoretical = radiationByHour
+                .Where(kv => !Excluded(kv.Key.Date.Date.AddHours(kv.Key.Hour)))
                 .GroupBy(kv => new DateTime(kv.Key.Date.Year, kv.Key.Date.Month, 1))
                 .ToDictionary(g => g.Key, g => g.Sum(kv => kv.Value / 1000.0 * kWp));
 

@@ -90,7 +90,18 @@ namespace SessyController.Services
             double OldestLayerPriceEur,
             double AverageCostBasisEur,
             double AverageCostBasisDeliveredEur,
-            IReadOnlyList<CostBasisLayerInfo> Layers);
+            IReadOnlyList<CostBasisLayerInfo> Layers)
+        {
+            /// <summary>Share (0..1) of the tracked energy that was charged from the grid; 0 when nothing is tracked.</summary>
+            public double GridShare
+            {
+                get
+                {
+                    double total = Layers.Sum(l => l.Wh);
+                    return total > 0.0 ? Layers.Where(l => !l.IsSolar).Sum(l => l.Wh) / total : 0.0;
+                }
+            }
+        }
 
         /// <summary>One FIFO layer for display (oldest first). Index gives a unique key.</summary>
         public sealed record CostBasisLayerInfo(

@@ -106,11 +106,12 @@ namespace SessyController.Services
             var sw = System.Diagnostics.Stopwatch.StartNew();
 
             // ── Tariffs of next year ──────────────────────────────────────────
-            var taxes = (await sp.GetRequiredService<TaxesDataService>().GetList(async set =>
-                    await Task.FromResult(set.Where(t => t.Time != null).ToList())).ConfigureAwait(false))
-                .OrderBy(t => t.Time).ToList();
+            var tariffs = await sp.GetRequiredService<TariffTimelineService>().LoadAsync().ConfigureAwait(false);
+
+
             var nextYearStart = new DateTime(now.Year + 1, 1, 1);
-            var tx = FinancialForecastService.TaxesAt(taxes, nextYearStart);
+            var tx = tariffs.TaxesAt(nextYearStart);
+            var supplier = tariffs.TermsAt(nextYearStart);
             if (tx == null) return;
 
             // ── Measured inputs ───────────────────────────────────────────────
@@ -188,13 +189,15 @@ namespace SessyController.Services
                     double netLoadWh = load.Watts * Units.QuarterHours - solarKWh.GetValueOrDefault(t) * 1000.0;
 
                     bool daylight = _timeZoneService.GetSunlightLevel(t, settings.Latitude, settings.Longitude) == SolCalc.Data.SunlightLevel.Daylight;
-                    double buy = EnergyPriceCalculator.Buy(tx, p.Value);
-                    double sell = EnergyPriceCalculator.Sell(tx, p.Value, daylight);
+                    var quarterPrices = EnergyPriceCalculator.Prices(tx, supplier, p.Value, daylight);
 
-                    points.Add(new PricePoint(t, buy, sell, netLoadWh, netLoadWh < 0.0 ? -netLoadWh : 0.0,
+
+                    points.Add(new PricePoint(t, quarterPrices.Buying, quarterPrices.Selling, netLoadWh, netLoadWh < 0.0 ? -netLoadWh : 0.0,
                         MaxChargeKW: baseChargeKW < maxChargeKW ? baseChargeKW : null,
                         MaxDischargeKW: baseDischargeKW < maxDischargeKW ? baseDischargeKW : null,
-                        TemperatureC: load.TempC, Temperature48hC: load.TempC));
+                        TemperatureC: load.TempC, Temperature48hC: load.TempC,
+                        BatterySellEurPerKWh: quarterPrices.BatterySelling,
+                        StorageTaxRefundEurPerKWh: quarterPrices.StorageTaxRefund));
                     netLoads.Add(netLoadWh);
                     marketPrices.Add(p.Value);
                 }
@@ -227,7 +230,7 @@ namespace SessyController.Services
             if (days == 0) return;
 
             var forecast = FinancialForecastService.Calculate($"{nextYearStart.Year}, planner replay",
-                nextYearStart, nextYearStart.AddYears(1), flows, _ => tx);
+                nextYearStart, nextYearStart.AddYears(1), flows, _ => tx, _ => supplier);
 
             var row = ToRow(_timeZoneService.Now, days, forecast);
             await _replayDataService.AddRange([row]).ConfigureAwait(false);

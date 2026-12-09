@@ -5,7 +5,7 @@ using SessyCommon.Extensions;
 
 namespace SessyController.Services
 {
-    /// <summary>One measured interval: grid import/export (kWh), its EPEX price (EUR/kWh) and whether it was daylight (Zonnebonus).</summary>
+    /// <summary>One measured interval: grid import/export (kWh), its EPEX price (EUR/kWh) and whether it was daylight (solar bonus).</summary>
     public readonly record struct GridFlow(DateTime Time, double ImportKWh, double ExportKWh, double MarketPrice, bool IsDaylight = false);
 
     /// <summary>Yearly electricity bill broken down per line, all amounts incl. VAT (EUR).</summary>
@@ -29,30 +29,30 @@ namespace SessyController.Services
 
     /// <summary>
     /// Financial forecast for next year: the measured grid flows of the last 12 full months, priced
-    /// once with the tariffs that applied and once with next year's tariffs (Taxes row valid on
-    /// 1 January). Same usage and same market prices in both, so the difference is the tariff change
-    /// (e.g. the end of netting). The planner adapts its behaviour to new tariffs, so the next-year
-    /// figure is an upper bound.
+    /// once with the tariffs that applied and once with next year's tariffs (the Taxes row and the
+    /// supplier contract valid on 1 January). Same usage and same market prices in both, so the
+    /// difference is the tariff change (e.g. the end of netting). The planner adapts its behaviour
+    /// to new tariffs, so the next-year figure is an upper bound.
     /// </summary>
     public class FinancialForecastService
     {
         private readonly EnergyHistoryDataService _energyHistoryDataService;
         private readonly EPEXPricesDataService _epexPricesDataService;
-        private readonly TaxesDataService _taxesDataService;
+        private readonly TariffTimelineService _tariffTimelineService;
         private readonly TimeZoneService _timeZoneService;
         private readonly SettingsService _settingsService;
 
         public FinancialForecastService(
             EnergyHistoryDataService energyHistoryDataService,
             EPEXPricesDataService epexPricesDataService,
-            TaxesDataService taxesDataService,
+            TariffTimelineService tariffTimelineService,
             TimeZoneService timeZoneService,
             SettingsService settingsService)
         {
             _settingsService = settingsService;
             _energyHistoryDataService = energyHistoryDataService;
             _epexPricesDataService = epexPricesDataService;
-            _taxesDataService = taxesDataService;
+            _tariffTimelineService = tariffTimelineService;
             _timeZoneService = timeZoneService;
         }
 
@@ -66,32 +66,31 @@ namespace SessyController.Services
             var flows = await LoadFlowsAsync(from, to).ConfigureAwait(false);
             if (flows.Count == 0) return null;
 
-            var taxes = (await _taxesDataService.GetList(async set =>
-                    await Task.FromResult(set.Where(t => t.Time != null).ToList())).ConfigureAwait(false))
-                .OrderBy(t => t.Time)
-                .ToList();
-            if (taxes.Count == 0) return null;
+            var tariffs = await _tariffTimelineService.LoadAsync().ConfigureAwait(false);
+            if (!tariffs.HasTaxes) return null;
 
             var nextYearStart = new DateTime(now.Year + 1, 1, 1);
-            var nextYearTaxes = TaxesAt(taxes, nextYearStart);
+            var nextYearTaxes = tariffs.TaxesAt(nextYearStart);
             if (nextYearTaxes == null) return null;
+            var nextYearSupplier = tariffs.TermsAt(nextYearStart);
 
             var lastYear = Calculate($"Last 12 months ({from:MM-yyyy} – {to.AddDays(-1):MM-yyyy})",
-                from, to, flows, t => TaxesAt(taxes, t));
+                from, to, flows, tariffs.TaxesAt, tariffs.TermsAt);
             var nextYear = Calculate($"{nextYearStart.Year}, same usage",
-                nextYearStart, nextYearStart.AddYears(1), flows, _ => nextYearTaxes);
+                nextYearStart, nextYearStart.AddYears(1), flows, _ => nextYearTaxes, _ => nextYearSupplier);
 
             return (lastYear, nextYear);
         }
 
         /// <summary>
-        /// Prices the flows with the tariffs <paramref name="taxesAt"/> returns per moment. With netting
-        /// the energy tax and VAT apply to the net import over the period (not below zero); without it
-        /// every imported kWh carries tax and VAT and an exported kWh earns market price plus the (negative)
+        /// Prices the flows with the taxes and supplier in force per moment. With netting the energy
+        /// tax and VAT apply to the net import over the period (not below zero); without it every
+        /// imported kWh carries tax and VAT and an exported kWh earns market price plus the (negative)
         /// return compensation. Fixed costs and the tax reduction are pro rata per day. Pure for tests.
         /// </summary>
         internal static FinancialForecast Calculate(
-            string label, DateTime from, DateTime to, IReadOnlyList<GridFlow> flows, Func<DateTime, Taxes?> taxesAt)
+            string label, DateTime from, DateTime to, IReadOnlyList<GridFlow> flows,
+            Func<DateTime, Taxes?> taxesAt, Func<DateTime, SupplierTerms> supplierAt)
         {
             double importKWh = 0, exportKWh = 0;
             double importExcl = 0, exportExcl = 0;     // supply part, excl. VAT
@@ -104,15 +103,16 @@ namespace SessyController.Services
             {
                 var tx = taxesAt(f.Time);
                 if (tx == null) continue;
+                var supplier = supplierAt(f.Time);
 
                 double vat = tx.VatFactor;
                 vatFactorSum += vat; vatCount++;
                 double sellCompensation = EnergyPriceCalculator.SellCompensation(
-                    f.MarketPrice, tx.SignedReturnDeliveryCompensation, tx.SolarBonusPercentage, f.IsDaylight);
+                    f.MarketPrice, supplier.SignedReturnDeliveryCompensation, supplier.SolarBonusPercentage, f.IsDaylight);
 
                 importKWh += f.ImportKWh;
                 exportKWh += f.ExportKWh;
-                importExcl += f.ImportKWh * (f.MarketPrice + tx.PurchaseCompensation);
+                importExcl += f.ImportKWh * (f.MarketPrice + supplier.PurchaseCompensation);
 
                 if (tx.Netting)
                 {
@@ -154,9 +154,6 @@ namespace SessyController.Services
                 TaxReductionEur: reductionExcl * avgVat);
         }
 
-        internal static Taxes? TaxesAt(IReadOnlyList<Taxes> ordered, DateTime time)
-            => ordered.LastOrDefault(t => t.Time <= time) ?? ordered.FirstOrDefault();
-
         /// <summary>
         /// Grid flows from the P1 meter readings (EnergyHistory), per meter, priced at the EPEX price
         /// of the interval. A gap in the readings is kept as one interval at the average price over it,
@@ -191,7 +188,7 @@ namespace SessyController.Services
             return flows;
         }
 
-        /// <summary>True between sunrise and sunset at the configured location (Zonnebonus).</summary>
+        /// <summary>True between sunrise and sunset at the configured location (solar bonus).</summary>
         private bool IsDaylight(DateTime time)
             => _timeZoneService.GetSunlightLevel(time, _settingsService.Current.Latitude, _settingsService.Current.Longitude)
                == SolCalc.Data.SunlightLevel.Daylight;

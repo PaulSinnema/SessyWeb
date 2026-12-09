@@ -4,6 +4,10 @@ using System.ComponentModel.DataAnnotations.Schema;
 
 namespace SessyData.Model
 {
+    /// <summary>
+    /// What the government and the grid operator charge. What the supplier charges and pays lives
+    /// in SupplierContract, which has its own validity date.
+    /// </summary>
     public class Taxes : IUpdatable<Taxes>
     {
         [Key]
@@ -18,43 +22,22 @@ namespace SessyData.Model
         /// </summary>
         public double EnergyTax { get; set; }
         public double ValueAddedTax { get; set; }
-        /// <summary>
-        /// What I pay the supplier for purchasing per kWh.
-        /// </summary>
-        public double PurchaseCompensation { get; set; }
-        /// <summary>
-        /// What I pay the supplier for delivery per kWh: positive = cost, negative = compensation (e.g. Zonneplan).
-        /// </summary>
-        public double ReturnDeliveryCompensation { get; set; }
-        /// <summary>
-        /// Return delivery costs as added to the selling price: a cost lowers it, a compensation raises it.
-        /// </summary>
-        [NotMapped]
-        public double SignedReturnDeliveryCompensation => -ReturnDeliveryCompensation;
 
         /// <summary>1 + VAT as a fraction (e.g. 1.21).</summary>
         [NotMapped]
         public double VatFactor => 1.0 + ValueAddedTax / 100.0;
 
-        /// <summary>The seed row written when the table is empty: the author's Frank Energie contract, excl. VAT.</summary>
+        /// <summary>The seed row written when the table is empty, excl. VAT.</summary>
         public static Taxes CreateDefault() => new Taxes
         {
             Time = new DateTime(2025, 1, 1, 0, 0, 0),
             EnergyTax = 0.10154,
             ValueAddedTax = 21.0,
             TaxReduction = 524.95,
-            PurchaseCompensation = 0.01504,
-            ReturnDeliveryCompensation = 0.0105,
             NetManagementCost = 376.6435,
             FixedTransportFee = 17.9945,
-            CapacityTransportFee = 69.48 // Frank Energie fixed supply fee
+            CapacityTransportFee = 69.48
         };
-        /// <summary>
-        /// Percentage some suppliers (e.g. Zonneplan) pay on top of the market price plus
-        /// ReturnDeliveryCompensation for return delivery between sunrise and sunset, while the
-        /// market price is positive. 0 = no bonus.
-        /// </summary>
-        public double SolarBonusPercentage { get; set; }
         /// <summary>
         /// Yearly tax reduction from the government.
         /// </summary>
@@ -97,7 +80,7 @@ namespace SessyData.Model
 
         public override string ToString()
         {
-            return $"Time: {Time}, Energy tax: {EnergyTax}, Netting: {Netting}, Value added tax: {ValueAddedTax}, PurchaseCompensation: {PurchaseCompensation}, ReturnDeliveryCompensation: {ReturnDeliveryCompensation}, SolarBonusPercentage: {SolarBonusPercentage}, TaxReduction: {TaxReduction}, NetManagementCost: {NetManagementCost}, FixedTransportFee: {FixedTransportFee}, CapacityTransportFee: {CapacityTransportFee}";
+            return $"Time: {Time}, Energy tax: {EnergyTax}, Netting: {Netting}, Value added tax: {ValueAddedTax}, TaxReduction: {TaxReduction}, NetManagementCost: {NetManagementCost}, FixedTransportFee: {FixedTransportFee}, CapacityTransportFee: {CapacityTransportFee}";
         }
 
         public void Update(Taxes updateInfo)

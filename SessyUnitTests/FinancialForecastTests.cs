@@ -13,13 +13,18 @@ namespace SessyTests.Services
             Time = new DateTime(2026, 1, 1),
             EnergyTax = 0.10,
             ValueAddedTax = 21.0,
-            PurchaseCompensation = 0.02,
-            ReturnDeliveryCompensation = 0.02,
             TaxReduction = 365.0,
             NetManagementCost = 365.0,
             FixedTransportFee = 0.0,
             CapacityTransportFee = 0.0,
             Netting = netting
+        };
+
+        private static SupplierTerms Supplier(double returnCompensation = 0.02, double bonus = 0.0) => new()
+        {
+            PurchaseCompensation = 0.02,
+            ReturnDeliveryCompensation = returnCompensation,
+            SolarBonusPercentage = bonus
         };
 
         private static readonly List<GridFlow> Flows =
@@ -28,8 +33,9 @@ namespace SessyTests.Services
             new(new DateTime(2026, 1, 1, 18, 0, 0), 0.0, 4.0, 0.30)
         ];
 
-        private static FinancialForecast Run(bool netting)
-            => FinancialForecastService.Calculate("t", new DateTime(2026, 1, 1), new DateTime(2026, 1, 2), Flows, _ => Tariffs(netting));
+        private static FinancialForecast Run(bool netting, SupplierTerms? supplier = null)
+            => FinancialForecastService.Calculate("t", new DateTime(2026, 1, 1), new DateTime(2026, 1, 2), Flows,
+                _ => Tariffs(netting), _ => supplier ?? Supplier());
 
         [Fact]
         public void Netting_TaxOnNetAndVatOnExport()
@@ -46,8 +52,7 @@ namespace SessyTests.Services
         [Fact]
         public void NegativeReturnDeliveryCosts_AreACompensation()
         {
-            var compensation = FinancialForecastService.Calculate("t", new DateTime(2026, 1, 1), new DateTime(2026, 1, 2), Flows,
-                _ => { var t = Tariffs(true); t.ReturnDeliveryCompensation = -0.02; return t; });
+            var compensation = Run(netting: true, Supplier(returnCompensation: -0.02));
 
             Assert.Equal(4.0 * 0.32 * 1.21, compensation.ExportRevenueEur, 6);
         }
@@ -60,6 +65,18 @@ namespace SessyTests.Services
             Assert.Equal(4.0 * 0.28, f.ExportRevenueEur, 6);
             Assert.Equal(10.0 * 0.10 * 1.21, f.EnergyTaxEur, 6);
             Assert.True(f.TotalEur > Run(netting: true).TotalEur);
+        }
+
+        [Fact]
+        public void SupplierChange_MidPeriod_PricesEachFlowAtItsOwnSupplier()
+        {
+            // Export at 18:00 falls under the second supplier, which pays instead of charging.
+            var switchAt = new DateTime(2026, 1, 1, 15, 0, 0);
+            var f = FinancialForecastService.Calculate("t", new DateTime(2026, 1, 1), new DateTime(2026, 1, 2), Flows,
+                _ => Tariffs(false), t => t < switchAt ? Supplier() : Supplier(returnCompensation: -0.02));
+
+            Assert.Equal(4.0 * 0.32, f.ExportRevenueEur, 6);
+            Assert.Equal(10.0 * 0.12 * 1.21, f.ImportCostEur, 6);
         }
     }
 }

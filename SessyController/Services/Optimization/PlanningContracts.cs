@@ -77,6 +77,10 @@ namespace SessyController.Services.Optimization
     /// at ReservationPriceEurPerKWh. Off (default) keeps every charge tied to a discharge quarter
     /// inside the horizon, as before.
     /// </param>
+    /// <param name="StockGridShare">
+    /// Share (0..1) of the energy already in the battery that was charged from the grid. Only that
+    /// share earns the storage tax refund when it is returned; 0 (default) assumes none.
+    /// </param>
     public sealed record SessyOptions(
         int QuarterMinutes,
         double CycleCostEurPerKWh,
@@ -84,8 +88,15 @@ namespace SessyController.Services.Optimization
         double FutureValueDiscountPerHour = 0.0,
         double ReservationPriceEurPerKWh = 0.0,
         bool AllowCarryForward = false,
-        bool AllowShift = true
+        bool AllowShift = true,
+        double StockGridShare = 0.0
     );
+
+    public static class PricePointExtensions
+    {
+        /// <summary>What a kWh the battery returns earns, refund excluded.</summary>
+        public static double BatterySell(this PricePoint p) => p.BatterySellEurPerKWh ?? p.SellEurPerKWh;
+    }
 
     /// <summary>Allowed state-of-charge window at the end of a quarter.</summary>
     public sealed record SocBound(DateTime Time, double MinSocKWh, double MaxSocKWh);
@@ -99,6 +110,9 @@ namespace SessyController.Services.Optimization
     /// may use it to reserve energy for the coming night, but must not trade on it.
     /// TemperatureC and Temperature48hC feed the charge taper; null means "unknown", and the
     /// taper then falls back to its reference temperature.
+    /// BatterySellEurPerKWh is what energy the battery returns earns (null = SellEurPerKWh, which
+    /// prices returned solar). StorageTaxRefundEurPerKWh is the energy tax refunded on top for grid
+    /// electricity that was stored and returned (0 = none).
     /// </summary>
     public sealed record PricePoint(
         DateTime Start,
@@ -110,7 +124,9 @@ namespace SessyController.Services.Optimization
         double? MaxDischargeKW = null,
         bool ReserveOnly = false,
         double? TemperatureC = null,
-        double? Temperature48hC = null
+        double? Temperature48hC = null,
+        double? BatterySellEurPerKWh = null,
+        double StorageTaxRefundEurPerKWh = 0.0
     );
 
     /// <summary>

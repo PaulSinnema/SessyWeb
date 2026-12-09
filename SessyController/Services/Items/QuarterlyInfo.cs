@@ -1,4 +1,4 @@
-using SessyCommon.Configurations;
+﻿using SessyCommon.Configurations;
 using SessyCommon.Enums;
 using SessyCommon.Extensions;
 using SessyCommon.Services;
@@ -58,6 +58,7 @@ namespace SessyController.Services.Items
             Time = measurement.Time;
             BuyingPrice = measurement.BuyingPriceEur;
             SellingPrice = measurement.SellingPriceEur;
+            BatterySellingPrice = measurement.SellingPriceEur;
             MarketPrice = 0.0;
             SmoothedBuyingPrice = measurement.BuyingPriceEur;
             SmoothedSellingPrice = measurement.SellingPriceEur;
@@ -90,8 +91,9 @@ namespace SessyController.Services.Items
             TimeZoneService timeZoneService,
             CalculationService calculationService)
         {
-            double buying = await calculationService.CalculateEnergyPrice(time, true).ConfigureAwait(false) ?? 0.0;
-            double selling = await calculationService.CalculateEnergyPrice(time, false).ConfigureAwait(false) ?? 0.0;
+            var prices = await calculationService.CalculateEnergyPrices(time).ConfigureAwait(false);
+            double buying = prices?.Buying ?? 0.0;
+            double selling = prices?.Selling ?? 0.0;
 
             return new QuarterlyInfo(
                 time,
@@ -100,7 +102,11 @@ namespace SessyController.Services.Items
                 selling,
                 settingsService,
                 solarInverterManager,
-                timeZoneService);
+                timeZoneService)
+            {
+                BatterySellingPrice = prices?.BatterySelling ?? 0.0,
+                StorageTaxRefund = prices?.StorageTaxRefund ?? 0.0
+            };
         }
 
         /// <summary>
@@ -118,6 +124,12 @@ namespace SessyController.Services.Items
         /// </summary>
         public double BuyingPrice { get; private set; }
         public double SellingPrice { get; private set; }
+
+        /// <summary>Selling price of energy the battery returns (bonus only where the supplier grants it on battery energy).</summary>
+        public double BatterySellingPrice { get; private set; }
+
+        /// <summary>Energy tax refunded per kWh of grid electricity stored in the battery and returned; 0 when not applicable.</summary>
+        public double StorageTaxRefund { get; private set; }
 
         /// <summary>
         /// Smoothed prices for visualization only.

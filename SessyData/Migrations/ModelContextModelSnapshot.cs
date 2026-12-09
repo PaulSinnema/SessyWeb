@@ -794,6 +794,77 @@ namespace SessyData.Migrations
                     b.ToTable("SolarData");
                 });
 
+            modelBuilder.Entity("SessyData.Model.EnergySupplier", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("EnergySuppliers");
+                });
+
+            modelBuilder.Entity("SessyData.Model.SupplierContract", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("EnergySupplierId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("Time")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EnergySupplierId");
+
+                    b.ToTable("SupplierContracts");
+                });
+
+            modelBuilder.Entity("SessyData.Model.SupplierTerms", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("BatteryTaxCorrection")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("EnergySupplierId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("PurchaseCompensation")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("ReturnDeliveryCompensation")
+                        .HasColumnType("REAL");
+
+                    b.Property<bool>("SolarBonusOnBatteryExport")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("SolarBonusPercentage")
+                        .HasColumnType("REAL");
+
+                    b.Property<bool>("SupplierCurtails")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("Time")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EnergySupplierId");
+
+                    b.ToTable("SupplierTerms");
+                });
+
             modelBuilder.Entity("SessyData.Model.Taxes", b =>
                 {
                     b.Property<int>("Id")
@@ -824,15 +895,6 @@ namespace SessyData.Migrations
                     b.Property<bool>("Netting")
                         .HasColumnType("INTEGER");
 
-                    b.Property<double>("PurchaseCompensation")
-                        .HasColumnType("REAL");
-
-                    b.Property<double>("ReturnDeliveryCompensation")
-                        .HasColumnType("REAL");
-
-                    b.Property<double>("SolarBonusPercentage")
-                        .HasColumnType("REAL");
-
                     b.Property<double>("TaxReduction")
                         .HasColumnType("REAL");
 
@@ -845,6 +907,28 @@ namespace SessyData.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Taxes");
+                });
+
+            modelBuilder.Entity("SessyData.Model.SupplierContract", b =>
+                {
+                    b.HasOne("SessyData.Model.EnergySupplier", "EnergySupplier")
+                        .WithMany()
+                        .HasForeignKey("EnergySupplierId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("EnergySupplier");
+                });
+
+            modelBuilder.Entity("SessyData.Model.SupplierTerms", b =>
+                {
+                    b.HasOne("SessyData.Model.EnergySupplier", "EnergySupplier")
+                        .WithMany()
+                        .HasForeignKey("EnergySupplierId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("EnergySupplier");
                 });
 #pragma warning restore 612, 618
         }

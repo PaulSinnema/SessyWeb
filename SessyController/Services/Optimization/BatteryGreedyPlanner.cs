@@ -187,6 +187,43 @@ namespace SessyController.Services.Optimization
         }
 
         /// <summary>
+        /// Energy tax refunded on battery export that was charged from the grid
+        /// (PricePoint.StorageTaxRefundEurPerKWh). The grid-charged part of the store is tracked in
+        /// time order, starting from Opt.StockGridShare of the initial stock; house cover draws on
+        /// it first, so the refund is never overstated. Arrays are AC kWh per quarter.
+        /// </summary>
+        private static double StorageRefund(Context ctx, double[] gridChargeKWh, double[] houseCoverKWh, double[] batteryExportKWh, bool discounted)
+        {
+            bool any = false;
+            for (int t = 0; t < ctx.N && !any; t++)
+                any = ctx.PricePoints[t].StorageTaxRefundEurPerKWh > 0.0 && batteryExportKWh[t] > Eps;
+            if (!any) return 0.0;
+
+            double gridStock = Clamp(ctx.Spec.InitialSocKWh, 0.0, ctx.Capacity) * Clamp(ctx.Opt.StockGridShare, 0.0, 1.0);
+            double refund = 0.0;
+
+            for (int t = 0; t < ctx.N; t++)
+            {
+                if (gridChargeKWh[t] > Eps)
+                    gridStock += gridChargeKWh[t] * ctx.ChEffFor(gridChargeKWh[t]);
+
+                double discharged = houseCoverKWh[t] + batteryExportKWh[t];
+                if (discharged <= Eps) continue;
+
+                double disEff = ctx.DisEffFor(discharged);
+                gridStock = Math.Max(0.0, gridStock - houseCoverKWh[t] / disEff);
+
+                double eligibleStore = Math.Min(gridStock, batteryExportKWh[t] / disEff);
+                gridStock -= eligibleStore;
+
+                refund += eligibleStore * disEff * ctx.PricePoints[t].StorageTaxRefundEurPerKWh
+                        * (discounted ? ctx.DiscountAt[t] : 1.0);
+            }
+
+            return refund;
+        }
+
+        /// <summary>
         /// What a finished plan is worth on the search's own terms: prices discounted per quarter
         /// (FutureValueDiscountPerHour), and stock left at the end valued at the higher of the
         /// discounted carry-forward value and the stock floor (wear its replacement would cost).
@@ -194,6 +231,9 @@ namespace SessyController.Services.Optimization
         private static double DecisionValue(Context ctx, PlanResult plan)
         {
             double value = 0.0;
+            var gridCharge = new double[ctx.N];
+            var houseCover = new double[ctx.N];
+            var batteryExport = new double[ctx.N];
             for (int t = 0; t < ctx.N && t < plan.Plan.Count; t++)
             {
                 var p = ctx.PricePoints[t];
@@ -209,12 +249,15 @@ namespace SessyController.Services.Optimization
                     double fromSolar = Math.Min(charge, surplus);
                     export = surplus - fromSolar;
                     import = deficit + charge - fromSolar;
+                    gridCharge[t] = charge - fromSolar;
                 }
                 else if (discharge > Eps)
                 {
                     double toHouse = Math.Min(discharge, deficit);
                     import = deficit - toHouse;
-                    export = surplus + discharge - toHouse;
+                    export = surplus;
+                    houseCover[t] = toHouse;
+                    batteryExport[t] = discharge - toHouse;
                 }
                 else
                 {
@@ -222,8 +265,11 @@ namespace SessyController.Services.Optimization
                     export = surplus;
                 }
 
-                value += ctx.DiscountAt[t] * (export * p.SellEurPerKWh - import * p.BuyEurPerKWh - discharge * ctx.CycleCost);
+                value += ctx.DiscountAt[t] * (export * p.SellEurPerKWh + batteryExport[t] * p.BatterySell()
+                                              - import * p.BuyEurPerKWh - discharge * ctx.CycleCost);
             }
+
+            value += StorageRefund(ctx, gridCharge, houseCover, batteryExport, discounted: true);
 
             double socEnd = plan.Plan.Count > 0 ? plan.Plan[^1].SocEndKWh : 0.0;
             double carry = ctx.Opt.AllowCarryForward && ctx.Opt.ReservationPriceEurPerKWh > 0.0
@@ -567,7 +613,7 @@ namespace SessyController.Services.Optimization
             var bestFutureValue = new double[ctx.N];
             for (int tt = ctx.N - 2; tt >= 0; tt--)
             {
-                double valNext = Math.Max(ctx.PricePoints[tt + 1].BuyEurPerKWh, ctx.PricePoints[tt + 1].SellEurPerKWh);
+                double valNext = Math.Max(ctx.PricePoints[tt + 1].BuyEurPerKWh, ctx.PricePoints[tt + 1].BatterySell());
                 bestFutureValue[tt] = Math.Max(valNext, bestFutureValue[tt + 1]);
             }
             return bestFutureValue;
@@ -784,10 +830,12 @@ namespace SessyController.Services.Optimization
         /// What one more kWh delivered at j is worth: the avoided import price while a deficit
         /// remains there, otherwise the export price (only when export is allowed at j). Returns
         /// false when discharging at j cannot be valued at all, in which case j must be skipped
-        /// entirely — including Candidates A, B and D.
+        /// entirely — including Candidates A, B and D. refundJ is the storage tax refund an exported
+        /// kWh earns when it was charged from the grid (0 when j avoids an import).
         /// </summary>
-        private static bool TryGetDischargeValue(Context ctx, State state, int j, out double valueJ, out double valueLimit)
+        private static bool TryGetDischargeValue(Context ctx, State state, int j, out double valueJ, out double valueLimit, out double refundJ)
         {
+            refundJ = 0.0;
             if (state.ImportKWh[j] > Eps)
             {
                 valueJ = ctx.PricePoints[j].BuyEurPerKWh;   // avoided import
@@ -801,7 +849,8 @@ namespace SessyController.Services.Optimization
                     valueLimit = 0.0;
                     return false;   // self-consumption, or no export on predicted quarters
                 }
-                valueJ = ctx.PricePoints[j].SellEurPerKWh;  // exported
+                valueJ = ctx.PricePoints[j].BatterySell();  // exported
+                refundJ = ctx.PricePoints[j].StorageTaxRefundEurPerKWh * ctx.DiscountAt[j];  // only for grid-charged energy
                 valueLimit = double.MaxValue;
             }
             valueJ *= ctx.DiscountAt[j];
@@ -860,7 +909,7 @@ namespace SessyController.Services.Optimization
 
         /// <summary>Charge at an earlier quarter i, discharge at j.</summary>
         private static void TryCandidateB(
-            Context ctx, State state, Scratch scratch, int j, double valueJ, double dischargeHeadroom, double disEffJ, double valueLimit, Candidate best)
+            Context ctx, State state, Scratch scratch, int j, double valueJ, double refundJ, double dischargeHeadroom, double disEffJ, double valueLimit, Candidate best)
         {
             for (int i = 0; i < j; i++)
             {
@@ -884,6 +933,7 @@ namespace SessyController.Services.Optimization
                     costI = ctx.PricePoints[i].BuyEurPerKWh;       // imported from grid
                     costLimit = double.MaxValue;
                 }
+                bool gridChargeI = state.ExportKWh[i] <= Eps;
                 costI *= ctx.DiscountAt[i];
 
                 // Round trip of THIS pair, both sides read at the power the quarter can sustain
@@ -892,7 +942,7 @@ namespace SessyController.Services.Optimization
                 double pairRoundTrip = scratch.ChEffCap[i] * disEffJ;
                 double pairDisEff = disEffJ;
 
-                double profitPerKWh = valueJ - costI / pairRoundTrip - ctx.CycleCost;
+                double profitPerKWh = valueJ + (gridChargeI ? refundJ : 0.0) - costI / pairRoundTrip - ctx.CycleCost;
                 if (profitPerKWh <= best.ProfitPerKWh + Eps) continue;
 
                 // Feasible block size, expressed in kWh delivered at j.
@@ -936,7 +986,7 @@ namespace SessyController.Services.Optimization
         /// the trade becomes both visible and feasible.
         /// </summary>
         private static void TryCandidateD(
-            Context ctx, State state, Scratch scratch, int j, double valueJ, double dischargeHeadroom, double valueLimit, Candidate best)
+            Context ctx, State state, Scratch scratch, int j, double valueJ, double refundJ, double dischargeHeadroom, double valueLimit, Candidate best)
         {
             // Running minimum of the slack over [j, k), maintained as k ascends — the same value
             // an inner scan would otherwise have to recompute for every k.
@@ -969,7 +1019,7 @@ namespace SessyController.Services.Optimization
                 double rebuyRoundTrip = scratch.ChEffCap[k] * scratch.DisEffCap[j];
                 double rebuyDisEff = scratch.DisEffCap[j];
 
-                double rebuyProfit = valueJ - costK / rebuyRoundTrip - ctx.CycleCost;
+                double rebuyProfit = valueJ + (state.ExportKWh[k] <= Eps ? refundJ : 0.0) - costK / rebuyRoundTrip - ctx.CycleCost;
                 if (rebuyProfit <= best.ProfitPerKWh + Eps) continue;
 
                 double rebuyBlock = BlockKWh;
@@ -1125,7 +1175,7 @@ namespace SessyController.Services.Optimization
                 double deficitK = Math.Max(0.0, ctx.PricePoints[k].NetLoadWh / 1000.0);
                 double coveredK = Math.Max(0.0, deficitK - state.ImportKWh[k]);
                 bool exportsAtK = heldKWh > coveredK + Eps;
-                double lossK = (exportsAtK ? ctx.PricePoints[k].SellEurPerKWh : ctx.PricePoints[k].BuyEurPerKWh)
+                double lossK = (exportsAtK ? ctx.PricePoints[k].BatterySell() : ctx.PricePoints[k].BuyEurPerKWh)
                              * ctx.DiscountAt[k];
 
                 // Quick bound at cap efficiencies before the exact check below.
@@ -1364,7 +1414,7 @@ namespace SessyController.Services.Optimization
                 // Only quarters already running at their SOC-dependent cap take a slice. An empty
                 // battery counts too (cap 0, discharge 0): that is the 06-10 deadlock case.
                 if (state.DischargeKWh[k] >= scratch.DisCap[k] - Eps
-                    && TryGetDischargeValue(ctx, state, k, out value, out double valueLimit))
+                    && TryGetDischargeValue(ctx, state, k, out value, out double valueLimit, out _))
                 {
                     double slope = (ctx.CappedDischargeKWh(k, scratch.SocAtStart[k] + BlockKWh) - scratch.DisCap[k]) / BlockKWh;
 
@@ -1374,7 +1424,7 @@ namespace SessyController.Services.Optimization
                     double slice = slope * BlockKWh;
                     if (slope > Eps && valueLimit < slice && ctx.Opt.AllowExport && !ctx.PricePoints[k].ReserveOnly)
                     {
-                        double sellValue = ctx.PricePoints[k].SellEurPerKWh * ctx.DiscountAt[k];
+                        double sellValue = ctx.PricePoints[k].BatterySell() * ctx.DiscountAt[k];
                         value = (value * valueLimit + sellValue * (slice - valueLimit)) / slice;
                         valueLimit = slice;
                     }
@@ -1531,16 +1581,16 @@ namespace SessyController.Services.Optimization
                 bool tail = tailEnabled && scratch.TailDrain[j] > Eps;
                 if (dischargeHeadroom <= Eps && !tail) continue;
 
-                if (!TryGetDischargeValue(ctx, state, j, out double valueJ, out double valueLimit)) continue;
+                if (!TryGetDischargeValue(ctx, state, j, out double valueJ, out double valueLimit, out double refundJ)) continue;
 
                 if (dischargeHeadroom > Eps)
                 {
-                    TryCandidateA(ctx, scratch, j, valueJ, dischargeHeadroom, valueLimit, best);
+                    TryCandidateA(ctx, scratch, j, valueJ + refundJ * Clamp(ctx.Opt.StockGridShare, 0.0, 1.0), dischargeHeadroom, valueLimit, best);
 
                     FillRoomMinTo(scratch, j);
-                    TryCandidateB(ctx, state, scratch, j, valueJ, dischargeHeadroom, scratch.DisEffCap[j], valueLimit, best);
+                    TryCandidateB(ctx, state, scratch, j, valueJ, refundJ, dischargeHeadroom, scratch.DisEffCap[j], valueLimit, best);
 
-                    TryCandidateD(ctx, state, scratch, j, valueJ, dischargeHeadroom, valueLimit, best);
+                    TryCandidateD(ctx, state, scratch, j, valueJ, refundJ, dischargeHeadroom, valueLimit, best);
                     if (ctx.Opt.AllowShift)
                         TryCandidateF(ctx, state, scratch, j, valueJ, dischargeHeadroom, valueLimit, best);
                 }
@@ -1692,7 +1742,7 @@ namespace SessyController.Services.Optimization
                 bool avoidsImport = state.ImportKWh[j] > Eps;
                 double rawValue = avoidsImport
                     ? ctx.PricePoints[j].BuyEurPerKWh
-                    : ctx.PricePoints[j].SellEurPerKWh;
+                    : ctx.PricePoints[j].BatterySell();
 
                 if (!avoidsImport && (!ctx.Opt.AllowExport || ctx.PricePoints[j].ReserveOnly))
                 {
@@ -1734,6 +1784,9 @@ namespace SessyController.Services.Optimization
         {
             var plan = new List<PlanStep>(ctx.N);
             double objective = 0.0;
+            var gridChargeAll = new double[ctx.N];
+            var houseCoverAll = new double[ctx.N];
+            var batteryExportAll = new double[ctx.N];
             double soc = Clamp(ctx.Spec.InitialSocKWh, 0.0, ctx.Capacity);
 
             for (int t = 0; t < ctx.N; t++)
@@ -1808,11 +1861,16 @@ namespace SessyController.Services.Optimization
                     ActionMode.ZeroNetHome;
 
                 double totalImport = state.ImportKWh[t] + gridChargeKWh;
-                double totalExport = state.ExportKWh[t] + batteryExportKWh;
 
-                objective += totalExport * ctx.PricePoints[t].SellEurPerKWh
+                // Solar export and battery export can be priced differently (bonus, storage refund).
+                objective += state.ExportKWh[t] * ctx.PricePoints[t].SellEurPerKWh
+                           + batteryExportKWh * ctx.PricePoints[t].BatterySell()
                            - totalImport * ctx.PricePoints[t].BuyEurPerKWh
                            - state.DischargeKWh[t] * ctx.CycleCost;
+
+                gridChargeAll[t] = gridChargeKWh;
+                houseCoverAll[t] = state.DischargeKWh[t] - batteryExportKWh;
+                batteryExportAll[t] = batteryExportKWh;
 
                 // What to ASK the batteries for. The allocation above is what the taper lets
                 // through, and that is the right number for the SOC path — but not for the
@@ -1854,6 +1912,8 @@ namespace SessyController.Services.Optimization
             if (ctx.Opt.AllowCarryForward && ctx.Opt.ReservationPriceEurPerKWh > 0.0)
                 objective += soc / ctx.Efficiency.ChargeAt(Math.Max(0.1, ctx.Spec.MaxChargeKW))
                            * ctx.Opt.ReservationPriceEurPerKWh;
+
+            objective += StorageRefund(ctx, gridChargeAll, houseCoverAll, batteryExportAll, discounted: false);
 
             return new PlanResult(true, objective, plan);
         }

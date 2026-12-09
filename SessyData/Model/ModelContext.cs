@@ -36,6 +36,12 @@ namespace SessyData.Model
 
         public DbSet<Taxes> Taxes => Set<Taxes>();
 
+        public DbSet<EnergySupplier> EnergySuppliers => Set<EnergySupplier>();
+
+        public DbSet<SupplierTerms> SupplierTerms => Set<SupplierTerms>();
+
+        public DbSet<SupplierContract> SupplierContracts => Set<SupplierContract>();
+
         public DbSet<SessyWebControl> SessyWebControl => Set<SessyWebControl>();
 
         public DbSet<Consumption> Consumption => Set<Consumption>();

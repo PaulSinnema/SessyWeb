@@ -210,6 +210,7 @@ namespace SessyController.Services
                     //   Full       → prices as-is.
                     double buyPrice = q.BuyingPrice;
                     double sellPrice = q.SellingPrice;
+                    double batterySellPrice = q.BatterySellingPrice;
                     bool reserveOnly = false;
 
                     if (q.IsPriceExpected)
@@ -223,6 +224,7 @@ namespace SessyController.Services
                                 double margin = _settingsConfig.PredictedPriceRiskMarginEur;
                                 buyPrice += margin;
                                 sellPrice = Math.Max(0.0, sellPrice - margin);
+                                batterySellPrice = Math.Max(0.0, batterySellPrice - margin);
                                 break;
                             case PredictedPriceMode.Full:
                                 break;
@@ -231,7 +233,7 @@ namespace SessyController.Services
 
                     return new PricePoint(q.Time, buyPrice, sellPrice, q.NetLoadWh,
                         solarSurplusWh, qMaxChargeKW, qMaxDischargeKW, reserveOnly,
-                        quarterTemp, mean48h);
+                        quarterTemp, mean48h, batterySellPrice, q.StorageTaxRefund);
                 }).ToList();
 
                 var socBounds = BuildSocBounds(quarters, socKWh, capKWh);
@@ -269,7 +271,10 @@ namespace SessyController.Services
                     FutureValueDiscountPerHour: _settingsConfig.FutureValueDiscountPerHour,
                     ReservationPriceEurPerKWh: replacementCost,
                     AllowCarryForward: _settingsConfig.CarryForwardEnabled,
-                    AllowShift: _settingsConfig.ShiftDischargeEnabled);
+                    AllowShift: _settingsConfig.ShiftDischargeEnabled,
+                    StockGridShare: pricePoints.Any(p => p.StorageTaxRefundEurPerKWh > 0.0)
+                        ? (await _chargeCostBasisService.GetSnapshotAsync().ConfigureAwait(false)).GridShare
+                        : 0.0);
 
                 var context = new SolveContext(pricePoints, spec, opt, socBounds,
                     Trace: null); // trace disabled — re-enable with: message => _logger.LogWarning(message)

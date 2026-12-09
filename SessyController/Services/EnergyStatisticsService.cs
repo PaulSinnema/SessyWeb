@@ -1279,9 +1279,22 @@ namespace SessyController.Services
 
             var solarTask = GetSolarByQuarterAsync(start, now);
             var radiationTask = GetRadiationByHourAsync(start, now);
-            await Task.WhenAll(solarTask, radiationTask);
+            var curtailedTask = GetPossiblyCurtailedHoursAsync(start, now);
+            await Task.WhenAll(solarTask, radiationTask, curtailedTask);
 
-            return SolarHealth.Estimate(solarTask.Result, radiationTask.Result, InstalledKWp, now);
+            return SolarHealth.Estimate(solarTask.Result, radiationTask.Result, InstalledKWp, now, curtailedTask.Result);
+        }
+
+        /// <summary>
+        /// Hours with a negative selling price. SessyWeb or the supplier (e.g. Slim Terugleveren) may
+        /// have throttled the inverter then, so the production of those hours says nothing about the panels.
+        /// </summary>
+        private async Task<HashSet<DateTime>> GetPossiblyCurtailedHoursAsync(DateTime start, DateTime end)
+        {
+            var negative = await _measurementDataService.GetList(set =>
+                Task.FromResult(set.Where(m => m.Time >= start && m.Time <= end && m.SellingPriceEur < 0.0).ToList()));
+
+            return (negative ?? new()).Select(m => new DateTime(m.Time.Year, m.Time.Month, m.Time.Day, m.Time.Hour, 0, 0)).ToHashSet();
         }
 
         private Task<Dictionary<DateTime, double>> GetSolarByQuarterAsync(DateTime start, DateTime end)

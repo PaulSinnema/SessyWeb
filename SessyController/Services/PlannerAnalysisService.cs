@@ -21,6 +21,7 @@ namespace SessyController.Services
         private readonly SettingsService _settingsService;
         private readonly BatteryContainer _batteryContainer;
         private readonly TaxesDataService _taxesService;
+        private readonly TariffTimelineService _tariffTimelineService;
         private readonly TimeZoneService _timeZoneService;
         private readonly ChargeCostBasisService _costBasisService;
 
@@ -29,6 +30,7 @@ namespace SessyController.Services
             SettingsService settingsService,
             BatteryContainer batteryContainer,
             TaxesDataService taxesService,
+            TariffTimelineService tariffTimelineService,
             TimeZoneService timeZoneService,
             ChargeCostBasisService costBasisService)
         {
@@ -37,6 +39,7 @@ namespace SessyController.Services
             _settingsService = settingsService;
             _batteryContainer = batteryContainer;
             _taxesService = taxesService;
+            _tariffTimelineService = tariffTimelineService;
             _timeZoneService = timeZoneService;
         }
 
@@ -126,7 +129,7 @@ namespace SessyController.Services
                 Description = BuildDescription(totals, planned.Count),
                 Totals = totals,
                 Quarters = quarters,
-                Parameters = BuildParameters(capacityWh, await CurrentTaxesAsync(now))
+                Parameters = BuildParameters(capacityWh, await CurrentTaxesAsync(now), await _tariffTimelineService.LoadAsync(), now)
             };
         }
 
@@ -316,7 +319,7 @@ namespace SessyController.Services
             return taxes.FirstOrDefault();
         }
 
-        private List<PlannerParam> BuildParameters(double capacityWh, Taxes? taxes)
+        private List<PlannerParam> BuildParameters(double capacityWh, Taxes? taxes, TariffTimeline tariffs, DateTime now)
         {
             var s = _settingsService.Current;
             double derivedCycle = _settingsService.CycleCost;
@@ -357,8 +360,20 @@ namespace SessyController.Services
                 list.Add(new("Taxes", "Netting", taxes.Netting ? "On" : "Off"));
                 list.Add(new("Taxes", Tx("Energy tax"), Tf("€ {0:F5}/kWh", taxes.EnergyTax)));
                 list.Add(new("Taxes", "VAT", $"{taxes.ValueAddedTax:F0}%"));
-                list.Add(new("Taxes", Tx("Purchase compensation"), Tf("€ {0:F5}/kWh", taxes.PurchaseCompensation)));
-                list.Add(new("Taxes", Tx("Return delivery costs"), Tf("€ {0:F5}/kWh", taxes.ReturnDeliveryCompensation)));
+            }
+
+            var supplier = tariffs.SupplierAt(now);
+            if (supplier != null)
+            {
+                var terms = tariffs.TermsAt(now);
+                list.Add(new("Supplier", Tx("Energy supplier"), supplier.Name));
+                list.Add(new("Supplier", Tx("Valid from"), terms.Time?.ToString("dd-MM-yyyy") ?? "—"));
+                list.Add(new("Supplier", Tx("Purchase compensation"), Tf("€ {0:F5}/kWh", terms.PurchaseCompensation)));
+                list.Add(new("Supplier", Tx("Return delivery costs"), Tf("€ {0:F5}/kWh", terms.ReturnDeliveryCompensation)));
+                list.Add(new("Supplier", Tx("Solar bonus (%)"), $"{terms.SolarBonusPercentage:F1}"));
+                list.Add(new("Supplier", Tx("Bonus on battery export"), terms.SolarBonusOnBatteryExport ? Tx("Yes") : Tx("No")));
+                list.Add(new("Supplier", Tx("Supplier curtails at negative prices"), terms.SupplierCurtails ? Tx("Yes") : Tx("No")));
+                list.Add(new("Supplier", Tx("Battery tax correction"), terms.BatteryTaxCorrection ? Tx("Yes") : Tx("No")));
             }
 
             return list;

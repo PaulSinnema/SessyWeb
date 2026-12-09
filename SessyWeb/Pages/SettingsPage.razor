@@ -665,21 +665,6 @@
                                     <RadzenNumeric @bind-Value="t.TaxReduction" Style="width:100%" Format="0.######" />
                                 </EditTemplate>
                             </RadzenDataGridColumn>
-                            <RadzenDataGridColumn Property="@nameof(Taxes.PurchaseCompensation)" Title="@T("Purchase compensation")">
-                                <EditTemplate Context="t">
-                                    <RadzenNumeric @bind-Value="t.PurchaseCompensation" Style="width:100%" Format="0.######" />
-                                </EditTemplate>
-                            </RadzenDataGridColumn>
-                            <RadzenDataGridColumn Property="@nameof(Taxes.ReturnDeliveryCompensation)" Title="@T("Return delivery costs (positive)")">
-                                <EditTemplate Context="t">
-                                    <RadzenNumeric @bind-Value="t.ReturnDeliveryCompensation" Style="width:100%" Format="0.######" />
-                                </EditTemplate>
-                            </RadzenDataGridColumn>
-                            <RadzenDataGridColumn Property="@nameof(Taxes.SolarBonusPercentage)" Title="@T("Solar bonus (%)")">
-                                <EditTemplate Context="t">
-                                    <RadzenNumeric @bind-Value="t.SolarBonusPercentage" Style="width:100%" Format="F1" />
-                                </EditTemplate>
-                            </RadzenDataGridColumn>
                             <RadzenDataGridColumn Property="@nameof(Taxes.NetManagementCost)" Title="@T("Net management cost")">
                                 <EditTemplate Context="t">
                                     <RadzenNumeric @bind-Value="t.NetManagementCost" Style="width:100%" Format="0.######" />
@@ -739,6 +724,150 @@
                                     <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Flat"
                                                   Size="ButtonSize.Small" Shade="Shade.Lighter" class="rz-my-1 rz-ms-1"
                                                   Click="@(args => taxEditor.Delete(t))" aria-label="@T("Delete")" />
+                                </EditTemplate>
+                            </RadzenDataGridColumn>
+                        </Columns>
+                    </RadzenDataGrid>
+                </RadzenTabsItem>
+
+                @* ── Suppliers ──────────────────────────────────────────────── *@
+                <RadzenTabsItem Text="@T("Suppliers")" Icon="storefront">
+                    <RadzenText TextStyle="TextStyle.Subtitle1">@T("Contracts")</RadzenText>
+                    <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-2">@T("Which supplier applies from which date. The newest contract on or before a quarter is used, independent of the Taxes rows.")</RadzenText>
+                    <RadzenDataGrid @ref="contractsGrid" Data="@ContractList" TItem="SupplierContract" Count="@contractEditor.Count"
+                                    LoadData="@LoadContractData" IsLoading="@isContractLoading"
+                                    RowUpdate="@contractEditor.OnUpdate" RowCreate="@contractEditor.OnCreate"
+                                    Responsive="true" AllowSorting="true" AllowPaging="true" PageSize="20" Density="Density.Compact"
+                                    PagerHorizontalAlign="HorizontalAlign.Left">
+                        <HeaderTemplate>
+                            <RadzenButton ButtonStyle="ButtonStyle.Success" Icon="add_circle" Text="@T("Add contract")" Click="@contractEditor.Insert" />
+                        </HeaderTemplate>
+                        <Columns>
+                            <RadzenDataGridColumn Property="@nameof(SupplierContract.Time)" Title="@T("Valid from")" SortOrder="SortOrder.Ascending" FormatString="{0:dd-MM-yyyy}">
+                                <EditTemplate Context="c">
+                                    <RadzenDatePicker @bind-Value="c.Time" DateFormat="dd-MM-yyyy" Style="width:100%" />
+                                </EditTemplate>
+                            </RadzenDataGridColumn>
+                            <RadzenDataGridColumn Property="@nameof(SupplierContract.EnergySupplierId)" Title="@T("Energy supplier")">
+                                <Template Context="c">@SupplierName(c.EnergySupplierId)</Template>
+                                <EditTemplate Context="c">
+                                    <RadzenDropDown @bind-Value="c.EnergySupplierId" Data="@SupplierList" TextProperty="@nameof(EnergySupplier.Name)"
+                                                    ValueProperty="@nameof(EnergySupplier.Id)" Style="width:100%" />
+                                </EditTemplate>
+                            </RadzenDataGridColumn>
+                            <RadzenDataGridColumn Context="c" Filterable="false" Sortable="false" TextAlign="TextAlign.Right" Width="120px">
+                                <Template Context="c">
+                                    <RadzenButton Icon="edit" ButtonStyle="ButtonStyle.Light" Variant="Variant.Flat" Size="ButtonSize.Small"
+                                                  Click="@(args => contractEditor.Edit(c))" @onclick:stopPropagation="true" aria-label="@T("Edit")" />
+                                    <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Flat" Size="ButtonSize.Small" Shade="Shade.Lighter" class="rz-ms-1"
+                                                  Click="@(args => contractEditor.Delete(c))" @onclick:stopPropagation="true" aria-label="@T("Delete")" />
+                                </Template>
+                                <EditTemplate Context="c">
+                                    <RadzenButton Icon="check" ButtonStyle="ButtonStyle.Success" Variant="Variant.Flat" Size="ButtonSize.Small"
+                                                  Click="@((args) => contractEditor.Save(c))" aria-label="@T("Save")" />
+                                    <RadzenButton Icon="close" ButtonStyle="ButtonStyle.Light" Variant="Variant.Flat" Size="ButtonSize.Small" class="rz-ms-1"
+                                                  Click="@((args) => contractEditor.Cancel(c))" aria-label="@T("Cancel")" />
+                                </EditTemplate>
+                            </RadzenDataGridColumn>
+                        </Columns>
+                    </RadzenDataGrid>
+
+                    <RadzenText TextStyle="TextStyle.Subtitle1" class="rz-mt-6">@T("Energy suppliers")</RadzenText>
+                    <RadzenText TextStyle="TextStyle.Body2" class="rz-mb-2">@T("Expand a supplier to see its terms per start date, excl. VAT. New terms (e.g. Slim Terugleveren switched on) start from their date; the contract stays the same.")</RadzenText>
+                    <RadzenDataGrid @ref="suppliersGrid" Data="@SupplierList" TItem="EnergySupplier" Count="@supplierEditor.Count"
+                                    LoadData="@LoadSupplierData" IsLoading="@isSupplierLoading" ExpandMode="DataGridExpandMode.Single"
+                                    RowUpdate="@supplierEditor.OnUpdate" RowCreate="@supplierEditor.OnCreate"
+                                    Responsive="true" AllowPaging="true" PageSize="20" Density="Density.Compact"
+                                    PagerHorizontalAlign="HorizontalAlign.Left">
+                        <HeaderTemplate>
+                            <RadzenButton ButtonStyle="ButtonStyle.Success" Icon="add_circle" Text="@T("Add supplier")" Click="@supplierEditor.Insert" />
+                        </HeaderTemplate>
+                        <Template Context="sup">
+                            <RadzenDataGrid @ref="termsGrid" Data="@TermsFor(sup.Id)" TItem="SupplierTerms"
+                                            RowUpdate="@termsEditor.OnUpdate" RowCreate="@termsEditor.OnCreate"
+                                            Responsive="true" Density="Density.Compact">
+                                <HeaderTemplate>
+                                    <RadzenButton ButtonStyle="ButtonStyle.Success" Icon="add_circle" Size="ButtonSize.Small"
+                                                  Text="@T("Add terms")" Click="@(() => AddTermsAsync(sup.Id))" @onclick:stopPropagation="true" />
+                                </HeaderTemplate>
+                                <Columns>
+                                    <RadzenDataGridColumn Property="@nameof(SupplierTerms.Time)" Title="@T("Valid from")" FormatString="{0:dd-MM-yyyy}">
+                                        <EditTemplate Context="k">
+                                            <RadzenDatePicker @bind-Value="k.Time" DateFormat="dd-MM-yyyy" Style="width:100%" />
+                                        </EditTemplate>
+                                    </RadzenDataGridColumn>
+                                    <RadzenDataGridColumn Property="@nameof(SupplierTerms.PurchaseCompensation)" Title="@T("Purchase compensation")">
+                                        <EditTemplate Context="k">
+                                            <RadzenNumeric @bind-Value="k.PurchaseCompensation" Style="width:100%" Format="0.######" />
+                                        </EditTemplate>
+                                    </RadzenDataGridColumn>
+                                    <RadzenDataGridColumn Property="@nameof(SupplierTerms.ReturnDeliveryCompensation)" Title="@T("Return delivery costs (positive)")">
+                                        <EditTemplate Context="k">
+                                            <RadzenNumeric @bind-Value="k.ReturnDeliveryCompensation" Style="width:100%" Format="0.######" />
+                                        </EditTemplate>
+                                    </RadzenDataGridColumn>
+                                    <RadzenDataGridColumn Property="@nameof(SupplierTerms.SolarBonusPercentage)" Title="@T("Solar bonus (%)")">
+                                        <EditTemplate Context="k">
+                                            <RadzenNumeric @bind-Value="k.SolarBonusPercentage" Style="width:100%" Format="F1" />
+                                        </EditTemplate>
+                                    </RadzenDataGridColumn>
+                                    <RadzenDataGridColumn Property="@nameof(SupplierTerms.SolarBonusOnBatteryExport)" Title="@T("Bonus on battery export")" TextAlign="TextAlign.Center">
+                                        <Template Context="k">@(k.SolarBonusOnBatteryExport ? T("Yes") : T("No"))</Template>
+                                        <EditTemplate Context="k">
+                                            <RadzenCheckBox @bind-Value="k.SolarBonusOnBatteryExport" />
+                                        </EditTemplate>
+                                    </RadzenDataGridColumn>
+                                    <RadzenDataGridColumn Property="@nameof(SupplierTerms.SupplierCurtails)" Title="@T("Supplier curtails at negative prices")" TextAlign="TextAlign.Center">
+                                        <Template Context="k">@(k.SupplierCurtails ? T("Yes") : T("No"))</Template>
+                                        <EditTemplate Context="k">
+                                            <RadzenCheckBox @bind-Value="k.SupplierCurtails" />
+                                        </EditTemplate>
+                                    </RadzenDataGridColumn>
+                                    <RadzenDataGridColumn Property="@nameof(SupplierTerms.BatteryTaxCorrection)" Title="@T("Battery tax correction")" TextAlign="TextAlign.Center">
+                                        <Template Context="k">@(k.BatteryTaxCorrection ? T("Yes") : T("No"))</Template>
+                                        <EditTemplate Context="k">
+                                            <RadzenCheckBox @bind-Value="k.BatteryTaxCorrection" />
+                                        </EditTemplate>
+                                    </RadzenDataGridColumn>
+                                    <RadzenDataGridColumn Context="k" Filterable="false" Sortable="false" TextAlign="TextAlign.Right" Width="120px">
+                                        <Template Context="k">
+                                            <RadzenButton Icon="edit" ButtonStyle="ButtonStyle.Light" Variant="Variant.Flat" Size="ButtonSize.Small"
+                                                          Click="@(args => termsEditor.Edit(k))" @onclick:stopPropagation="true" aria-label="@T("Edit")" />
+                                            <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Flat" Size="ButtonSize.Small" Shade="Shade.Lighter" class="rz-ms-1"
+                                                          Click="@(args => termsEditor.Delete(k))" @onclick:stopPropagation="true" aria-label="@T("Delete")" />
+                                        </Template>
+                                        <EditTemplate Context="k">
+                                            <RadzenButton Icon="check" ButtonStyle="ButtonStyle.Success" Variant="Variant.Flat" Size="ButtonSize.Small"
+                                                          Click="@((args) => termsEditor.Save(k))" aria-label="@T("Save")" />
+                                            <RadzenButton Icon="close" ButtonStyle="ButtonStyle.Light" Variant="Variant.Flat" Size="ButtonSize.Small" class="rz-ms-1"
+                                                          Click="@((args) => termsEditor.Cancel(k))" aria-label="@T("Cancel")" />
+                                        </EditTemplate>
+                                    </RadzenDataGridColumn>
+                                </Columns>
+                            </RadzenDataGrid>
+                        </Template>
+                        <Columns>
+                            <RadzenDataGridColumn Property="@nameof(EnergySupplier.Name)" Title="@T("Name")">
+                                <EditTemplate Context="s">
+                                    <RadzenTextBox @bind-Value="s.Name" Style="width:100%" />
+                                </EditTemplate>
+                            </RadzenDataGridColumn>
+                            <RadzenDataGridColumn Context="s" Title="@T("Terms valid now")" Sortable="false">
+                                <Template Context="s">@CurrentTermsText(s.Id)</Template>
+                            </RadzenDataGridColumn>
+                            <RadzenDataGridColumn Context="s" Filterable="false" Sortable="false" TextAlign="TextAlign.Right" Width="120px">
+                                <Template Context="s">
+                                    <RadzenButton Icon="edit" ButtonStyle="ButtonStyle.Light" Variant="Variant.Flat" Size="ButtonSize.Small"
+                                                  Click="@(args => supplierEditor.Edit(s))" @onclick:stopPropagation="true" aria-label="@T("Edit")" />
+                                    <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Flat" Size="ButtonSize.Small" Shade="Shade.Lighter" class="rz-ms-1"
+                                                  Click="@(args => supplierEditor.Delete(s))" @onclick:stopPropagation="true" aria-label="@T("Delete")"
+                                                          Visible="@(!IsSupplierUsed(s.Id))" />
+                                </Template>
+                                <EditTemplate Context="s">
+                                    <RadzenButton Icon="check" ButtonStyle="ButtonStyle.Success" Variant="Variant.Flat" Size="ButtonSize.Small"
+                                                  Click="@((args) => supplierEditor.Save(s))" aria-label="@T("Save")" />
+                                    <RadzenButton Icon="close" ButtonStyle="ButtonStyle.Light" Variant="Variant.Flat" Size="ButtonSize.Small" class="rz-ms-1"
+                                                  Click="@((args) => supplierEditor.Cancel(s))" aria-label="@T("Cancel")" />
                                 </EditTemplate>
                             </RadzenDataGridColumn>
                         </Columns>

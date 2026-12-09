@@ -11,6 +11,44 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Entries
 **Added**, **Changed**, **Fixed** and **Removed**. Versions before v1.0.78 are documented in
 `CLAUDE.md` and the git history.
 
+## [v1.0.224] — 2026-12-09
+
+### Fixed
+- **Settings → Suppliers:** "Add terms" did nothing; the new terms row now appears for editing.
+
+## [v1.0.223] — 2026-12-09
+
+### Changed
+- **Settings → Suppliers:** a supplier now holds its terms per start date. Expand a supplier to see
+  them; when the terms change (e.g. Slim Terugleveren switched on) add a terms row from that date
+  instead of a new supplier and contract. A new row starts as a copy of the newest terms.
+
+## [v1.0.222] — 2026-12-09
+
+### Added
+- **Settings → Suppliers:** a new tab with the energy suppliers and the contracts that say which
+  supplier applies from which date. Zonneplan and Frank Energie come pre-filled. Each supplier holds
+  its own terms per start date: purchase compensation, return delivery costs,
+  solar bonus, whether that bonus also counts for battery energy, whether the supplier switches the
+  inverter down at negative prices, and whether it refunds the energy tax on battery trading.
+- **Energy tax refund on battery trading (dubbele energiebelasting):** from 2027, with a supplier
+  that applies the correction, grid electricity that is stored and returned gets its energy tax
+  back. The planner counts that refund, but only for grid-charged energy — never for stored solar.
+- Planner analysis lists the supplier terms in force.
+
+### Changed
+- **Taxes** no longer holds purchase compensation, return delivery costs and solar bonus; they moved
+  to the supplier. Your old values were moved automatically: every Taxes row became a contract on
+  the same date, linked to the matching supplier (or to an "Imported" supplier with exactly your values).
+- Energy the battery returns is priced on its own: a solar bonus the supplier only grants on solar
+  energy no longer makes battery trading look better than it is.
+- **Statistics → panel ageing** leaves out hours with a negative selling price, when SessyWeb or
+  the supplier may have switched the inverter down.
+
+### Removed
+- The Tips & Checks warning about negative return delivery costs; a check for a missing supplier
+  and one for a missing tax correction after netting ends replace it.
+
 ## [v1.0.221] — 2026-12-03
 
 ### Fixed

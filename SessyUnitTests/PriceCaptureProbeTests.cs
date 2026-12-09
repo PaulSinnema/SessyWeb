@@ -43,6 +43,10 @@ namespace SessyTests.Services
             services.AddScoped<EPEXPricesDataService>();
             services.AddScoped<QuarterlyMeasurementDataService>();
             services.AddScoped<TaxesDataService>();
+            services.AddScoped<EnergySupplierDataService>();
+            services.AddScoped<SupplierTermsDataService>();
+            services.AddScoped<SupplierContractDataService>();
+            services.AddScoped<TariffTimelineService>();
             services.AddScoped<EnergyHistoryDataService>();
             services.AddScoped<InverterMeasurementDataService>();
             services.AddScoped<ConsumptionDataService>();

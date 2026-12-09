@@ -1,7 +1,16 @@
 ﻿namespace SessyController.Services
 {
     /// <summary>Buying and selling price for a quarter.</summary>
-    public record EnergyPrice(double Buying, double Selling);
+    /// <remarks>
+    /// Selling is the price of returned solar energy. BatterySelling is the price of energy the
+    /// battery returns, StorageTaxRefund the energy tax refunded per kWh of grid electricity that
+    /// was stored and returned (0 when not applicable).
+    /// </remarks>
+    public record EnergyPrice(double Buying, double Selling, double BatterySelling, double StorageTaxRefund)
+    {
+        /// <summary>Battery energy priced like solar energy, no refund.</summary>
+        public EnergyPrice(double buying, double selling) : this(buying, selling, selling, 0.0) { }
+    }
 
     /// <summary>
     /// Provides energy price calculation methods.

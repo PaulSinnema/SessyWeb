@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <!-- Dutch interface texts. The key is the English text as written in the code; keep both identical. -->
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
@@ -1008,4 +1008,32 @@
   <data name="Panel_ExpandTitle" xml:space="preserve"><value>Uitklappen</value></data>
   <data name="RequiredValidator_Text" xml:space="preserve"><value>Verplicht</value></data>
   <data name="SidebarToggle_ToggleAriaLabel" xml:space="preserve"><value>Menu openen of sluiten</value></data>
+  <data name="Suppliers" xml:space="preserve"><value>Leveranciers</value></data>
+  <data name="Contracts" xml:space="preserve"><value>Contracten</value></data>
+  <data name="Energy suppliers" xml:space="preserve"><value>Energieleveranciers</value></data>
+  <data name="Add contract" xml:space="preserve"><value>Contract toevoegen</value></data>
+  <data name="Add supplier" xml:space="preserve"><value>Leverancier toevoegen</value></data>
+  <data name="Energy supplier" xml:space="preserve"><value>Energieleverancier</value></data>
+  <data name="Bonus on battery export" xml:space="preserve"><value>Bonus op batterij-teruglevering</value></data>
+  <data name="Supplier curtails at negative prices" xml:space="preserve"><value>Leverancier regelt af bij negatieve prijs</value></data>
+  <data name="Battery tax correction" xml:space="preserve"><value>Correctie energiebelasting batterij</value></data>
+  <data name="New supplier" xml:space="preserve"><value>Nieuwe leverancier</value></data>
+  <data name="Yes" xml:space="preserve"><value>Ja</value></data>
+  <data name="No" xml:space="preserve"><value>Nee</value></data>
+  <data name="Which supplier applies from which date. The newest contract on or before a quarter is used, independent of the Taxes rows." xml:space="preserve"><value>Welke leverancier vanaf welke datum geldt. Per kwartier telt het nieuwste contract op of vóór dat moment, los van de belastingrijen.</value></data>
+  <data name="Add terms" xml:space="preserve">
+    <value>Voorwaarden toevoegen</value>
+  </data>
+  <data name="Terms valid now" xml:space="preserve">
+    <value>Voorwaarden nu</value>
+  </data>
+  <data name="No terms yet" xml:space="preserve">
+    <value>Nog geen voorwaarden</value>
+  </data>
+  <data name="From {0:dd-MM-yyyy}: purchase € {1:0.#####}, return € {2:0.#####}, bonus {3:0.#}%" xml:space="preserve">
+    <value>Vanaf {0:dd-MM-yyyy}: inkoop € {1:0.#####}, teruglevering € {2:0.#####}, bonus {3:0.#}%</value>
+  </data>
+  <data name="Expand a supplier to see its terms per start date, excl. VAT. New terms (e.g. Slim Terugleveren switched on) start from their date; the contract stays the same." xml:space="preserve">
+    <value>Klap een leverancier open voor de voorwaarden per startdatum, excl. btw. Nieuwe voorwaarden (bijv. Slim Terugleveren aangezet) gelden vanaf hun datum; het contract blijft hetzelfde.</value>
+  </data>
 </root>

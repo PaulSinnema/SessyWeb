@@ -16,50 +16,36 @@ namespace SessyController.Services
 
         private TimeZoneService _timezoneService { get; set; }
 
-        private TaxesDataService _taxesDataService { get; set; }
+        private TariffTimelineService _tariffTimelineService { get; set; }
 
         private SettingsService _settingsService { get; set; }
 
         public CalculationService(EPEXPricesDataService epexPricesDataService,
                                   QuarterlyMeasurementDataService measurementDataService,
                                   TimeZoneService timezoneService,
-                                  TaxesDataService taxesDataService,
+                                  TariffTimelineService tariffTimelineService,
                                   SettingsService settingsService)
         {
             _epexPricesDataService = epexPricesDataService;
             _measurementDataService = measurementDataService;
             _timezoneService = timezoneService;
-            _taxesDataService = taxesDataService;
+            _tariffTimelineService = tariffTimelineService;
             _settingsService = settingsService;
         }
 
-        /// <summary>
-        /// Caches all tax records in the DB. The cache is invalidated every 30 seconds.
-        /// </summary>
-        private async Task FillTaxesCache()
+        /// <summary>Taxes and supplier contracts, reloaded every 30 seconds.</summary>
+        private TariffTimeline _tariffs = new(Array.Empty<Taxes>(), Array.Empty<EnergySupplier>(), Array.Empty<SupplierTerms>(), Array.Empty<SupplierContract>());
+        private DateTime _invalidateTariffCacheDateTime { get; set; }
+
+        /// <summary>Reloads the taxes and supplier contracts once the 30-second cache has expired.</summary>
+        private async Task FillTariffCache()
         {
-            if (_invalidateTaxesCacheDateTime < _timezoneService.Now)
+            if (_invalidateTariffCacheDateTime < _timezoneService.Now)
             {
-                _taxesCache.Clear();
-
-                var taxesList = await _taxesDataService.GetList(async (set) =>
-                {
-                    var result = set.ToList();
-
-                    return await Task.FromResult(result);
-                });
-
-                foreach (var tax in taxesList)
-                {
-                    _taxesCache.TryAdd(tax!.Time!.Value, tax);
-                }
-
-                _invalidateTaxesCacheDateTime = _timezoneService.Now.AddSeconds(30);
+                _tariffs = await _tariffTimelineService.LoadAsync().ConfigureAwait(false);
+                _invalidateTariffCacheDateTime = _timezoneService.Now.AddSeconds(30);
             }
         }
-
-        private ConcurrentDictionary<DateTime, Taxes> _taxesCache = new();
-        private DateTime _invalidateTaxesCacheDateTime { get; set; }
 
         private SemaphoreSlim _calcuculateEnergyPriceSemaphore = new SemaphoreSlim(1);
 
@@ -110,21 +96,31 @@ namespace SessyController.Services
         /// </summary>
         public async Task<double?> CalculateEnergyPrice(DateTime time, bool buying, bool includeOverheadCosts = false)
         {
+            var prices = await CalculateEnergyPrices(time, includeOverheadCosts).ConfigureAwait(false);
+
+            return prices == null ? null : buying ? prices.Buying : prices.Selling;
+        }
+
+        /// <summary>
+        /// Every price of one quarter (buying, selling, battery selling, storage tax refund).
+        /// Includes overhead cost if includeOverheadCosts = true. Null when the price or taxes are missing.
+        /// </summary>
+        public async Task<EnergyPrice?> CalculateEnergyPrices(DateTime time, bool includeOverheadCosts = false)
+        {
             await _calcuculateEnergyPriceSemaphore.WaitAsync();
 
             try
             {
-                await FillTaxesCache().ConfigureAwait(false);
+                await FillTariffCache().ConfigureAwait(false);
 
-                (EPEXPrices? epexPrice, Taxes taxes) = await GetEpexPriceFromCache(time);
+                EPEXPrices? epexPrice = await GetEpexPriceFromCache(time);
+                var taxes = _tariffs.TaxesAt(time);
 
                 if (epexPrice != null && taxes != null && epexPrice.Price.HasValue)
                 {
                     var overheadCost = includeOverheadCosts ? GetOverheadCost(time, taxes) ?? 0.0 : 0.0;
 
-                    return buying
-                        ? EnergyPriceCalculator.Buy(taxes, epexPrice.Price.Value, overheadCost)
-                        : EnergyPriceCalculator.Sell(taxes, epexPrice.Price.Value, IsDaylight(time), overheadCost);
+                    return EnergyPriceCalculator.Prices(taxes, _tariffs.TermsAt(time), epexPrice.Price.Value, IsDaylight(time), overheadCost);
                 }
 
                 return null;
@@ -135,20 +131,20 @@ namespace SessyController.Services
             }
         }
 
-        /// <summary>Buying and selling prices for a batch of quarters, see PriceBatchAsync.</summary>
+        /// <summary>Every price for a batch of quarters, see PriceBatchAsync.</summary>
         public async Task<Dictionary<DateTime, EnergyPrice>> CalculateEnergyPricesBatchAsync(
             IEnumerable<DateTime> times)
         {
             var priced = await PriceBatchAsync(times, includeSelling: true).ConfigureAwait(false);
 
-            return priced.ToDictionary(p => p.Time, p => new EnergyPrice(p.Buying, p.Selling));
+            return priced.ToDictionary(p => p.Time, p => p.Price);
         }
 
         public async Task<Dictionary<DateTime, double>> CalculateBuyingPricesBatchAsync(IEnumerable<DateTime> times)
         {
             var priced = await PriceBatchAsync(times, includeSelling: false).ConfigureAwait(false);
 
-            return priced.ToDictionary(p => p.Time, p => p.Buying);
+            return priced.ToDictionary(p => p.Time, p => p.Price.Buying);
         }
 
         /// <summary>
@@ -157,24 +153,24 @@ namespace SessyController.Services
         /// without the lock. A year of quarters used to keep the lock for seconds, and every other price
         /// calculation in the application, the planner's included, waited behind it.
         /// </summary>
-        private async Task<List<(DateTime Time, double Buying, double Selling)>> PriceBatchAsync(IEnumerable<DateTime> times, bool includeSelling)
+        private async Task<List<(DateTime Time, EnergyPrice Price)>> PriceBatchAsync(IEnumerable<DateTime> times, bool includeSelling)
         {
             var timeList = times.Distinct().ToList();
 
             if (timeList.Count == 0)
                 return new();
 
-            KeyValuePair<DateTime, Taxes>[] taxes;
+            TariffTimeline tariffs;
 
             await _calcuculateEnergyPriceSemaphore.WaitAsync().ConfigureAwait(false);
 
             try
             {
-                await FillTaxesCache().ConfigureAwait(false);
+                await FillTariffCache().ConfigureAwait(false);
                 ExpireEpexPricesCache();
 
-                // Snapshot under the lock: FillTaxesCache clears and refills the shared cache.
-                taxes = _taxesCache.OrderBy(tx => tx.Key).ToArray();
+                // The timeline is immutable; a refill replaces it, so this reference stays consistent.
+                tariffs = _tariffs;
             }
             finally
             {
@@ -192,10 +188,7 @@ namespace SessyController.Services
             foreach (var row in rows)
                 epex.TryAdd(row.Time, row.Price!.Value);
 
-            // Tax records ordered by start, for a binary search per quarter.
-            var taxStarts = taxes.Select(tx => tx.Key).ToArray();
-
-            var result = new (DateTime Time, double Buying, double Selling)?[timeList.Count];
+            var result = new (DateTime Time, EnergyPrice Price)?[timeList.Count];
 
             Parallel.For(0, timeList.Count, i =>
             {
@@ -210,15 +203,14 @@ namespace SessyController.Services
                 else
                     return;
 
-                var index = Array.BinarySearch(taxStarts, time);
-                if (index < 0) index = ~index - 1;
-                if (index < 0) return;
+                var tax = tariffs.TaxesAt(time);
+                if (tax == null) return;
 
-                var tax = taxes[index].Value;
+                var supplier = tariffs.TermsAt(time);
 
-                result[i] = (time,
-                    EnergyPriceCalculator.Buy(tax, market),
-                    includeSelling ? EnergyPriceCalculator.Sell(tax, market, IsDaylight(time)) : 0.0);
+                result[i] = (time, includeSelling
+                    ? EnergyPriceCalculator.Prices(tax, supplier, market, IsDaylight(time))
+                    : new EnergyPrice(EnergyPriceCalculator.Buy(tax, supplier, market), 0.0));
             });
 
             return result.Where(r => r.HasValue).Select(r => r!.Value).ToList();
@@ -231,15 +223,9 @@ namespace SessyController.Services
         /// </summary>
         public virtual async Task<double?> CalculateGasPriceAsync(double marketPriceEurPerM3)
         {
-            await FillTaxesCache().ConfigureAwait(false);
+            await FillTariffCache().ConfigureAwait(false);
 
-            var now = _timezoneService.Now;
-
-            var cache = _taxesCache.Where(tx => tx.Key <= now)
-                                   .OrderByDescending(tx => tx.Key)
-                                   .FirstOrDefault();
-
-            var taxes = cache.Value;
+            var taxes = _tariffs.TaxesAt(_timezoneService.Now);
 
             if (taxes == null)
                 return null;
@@ -251,10 +237,6 @@ namespace SessyController.Services
 
         private ConcurrentDictionary<DateTime, EPEXPrices> _epexPricesCache = new();
         private DateTime _invalidateEpexPricesCacheDateTime { get; set; } = DateTime.MinValue;
-
-        /// <summary>The tax record in force at the given time.</summary>
-        private Taxes? TaxesAt(DateTime time) =>
-            _taxesCache.Where(tx => tx.Key <= time).OrderByDescending(tx => tx.Key).FirstOrDefault().Value;
 
         /// <summary>Clears the EPEX cache once a day, unless expected prices are loaded into it.</summary>
         private void ExpireEpexPricesCache()
@@ -277,7 +259,7 @@ namespace SessyController.Services
         /// overwritten by database values — they are cleared via InvalidateExpectedPrices()
         /// when real prices become available.
         /// </summary>
-        private async Task<(EPEXPrices? epexPrice, Taxes taxes)> GetEpexPriceFromCache(DateTime time)
+        private async Task<EPEXPrices?> GetEpexPriceFromCache(DateTime time)
         {
             EPEXPrices? epexPrice;
 
@@ -300,13 +282,13 @@ namespace SessyController.Services
                     _epexPricesCache.TryAdd(time, epexPrice);
             }
 
-            return (epexPrice, TaxesAt(time)!);
+            return epexPrice;
         }
 
         /// <summary>
         /// True when the given local time falls between sunrise and sunset at the
-        /// configured location. Used for the Zonnebonus (e.g. Zonneplan): works for
-        /// past, present and future quarters, unlike TimeZoneService's "now"-only overload.
+        /// configured location. Used for the solar bonus: works for past, present and
+        /// future quarters, unlike TimeZoneService's "now"-only overload.
         /// </summary>
         private bool IsDaylight(DateTime time)
         {

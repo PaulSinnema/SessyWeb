@@ -24,6 +24,9 @@ namespace SessyWeb.Pages
         [Inject] private InvestmentGroupDataService? _groupService { get; set; }
         [Inject] private InvestmentDataService? _investmentService { get; set; }
         [Inject] private TaxesDataService? _taxesService { get; set; }
+        [Inject] private EnergySupplierDataService? _energySupplierService { get; set; }
+        [Inject] private SupplierTermsDataService? _supplierTermsService { get; set; }
+        [Inject] private SupplierContractDataService? _supplierContractService { get; set; }
         [Inject] private SessyWebControlDataService? _controlService { get; set; }
         [Inject] private ConfigurationCheckService? _checkService { get; set; }
         [Inject] private NotificationService? _notificationService { get; set; }
@@ -282,6 +285,18 @@ namespace SessyWeb.Pages
             () => new Investment { PurchaseDate = _timeZoneService!.Now.Date, ExpectedLifetimeYears = 25 },
             RefreshSettingsAfterInvestmentChange);
 
+        private GridEditor<EnergySupplier>? _supplierEditor;
+        private GridEditor<EnergySupplier> supplierEditor => _supplierEditor ??= new(_energySupplierService!, () => suppliersGrid,
+            () => new EnergySupplier { Name = T("New supplier") }, ReloadContractsAfterSupplierChange);
+
+        private GridEditor<SupplierTerms>? _termsEditor;
+        private GridEditor<SupplierTerms> termsEditor => _termsEditor ??= new(_supplierTermsService!, () => termsGrid,
+            NewTerms, ReloadTermsAsync);
+
+        private GridEditor<SupplierContract>? _contractEditor;
+        private GridEditor<SupplierContract> contractEditor => _contractEditor ??= new(_supplierContractService!, () => contractsGrid,
+            () => new SupplierContract { Time = _timeZoneService!.Now.Date, EnergySupplierId = SupplierList?.FirstOrDefault()?.Id ?? 0 });
+
         private GridEditor<Taxes>? _taxEditor;
         private GridEditor<Taxes> taxEditor => _taxEditor ??= new(_taxesService!, () => taxesGrid,
             () => new Taxes { Time = _timeZoneService!.Now.Date });
@@ -325,6 +340,7 @@ namespace SessyWeb.Pages
         private bool _groupsInitialised;
         private bool _investmentsInitialised;
         private bool _taxesInitialised;
+        private bool _suppliersInitialised;
         private bool _controlInitialised;
 
         protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -363,6 +379,13 @@ namespace SessyWeb.Pages
             {
                 _taxesInitialised = true;
                 await taxesGrid.FirstPage(true);
+            }
+
+            if (suppliersGrid != null && contractsGrid != null && !_suppliersInitialised)
+            {
+                _suppliersInitialised = true;
+                await suppliersGrid.FirstPage(true);
+                await contractsGrid.FirstPage(true);
             }
 
             if (controlGrid != null && !_controlInitialised)
@@ -482,6 +505,116 @@ namespace SessyWeb.Pages
 
                 await taxesGrid!.Reload();
             }
+        }
+
+        // ── Suppliers ─────────────────────────────────────────────────────────
+
+        private List<EnergySupplier>? SupplierList { get; set; } = new();
+        RadzenDataGrid<EnergySupplier>? suppliersGrid { get; set; }
+        private bool isSupplierLoading { get; set; }
+
+        async Task LoadSupplierData(LoadDataArgs args)
+        {
+            IsBusy = true;
+            try
+            {
+                isSupplierLoading = true;
+                await Task.Yield();
+
+                SupplierList = await _energySupplierService!.GetList(async set =>
+                {
+                    var (page, total) = set.OrderBy(s => s.Id).AsQueryable().ToGridPage(args, suppliersGrid!);
+                    supplierEditor.Count = total;
+                    return await Task.FromResult(page);
+                });
+                TermsList = await _supplierTermsService!.GetList(set => Task.FromResult(set.ToList()));
+            }
+            finally { isSupplierLoading = false; IsBusy = false; }
+        }
+
+        private List<SupplierContract>? ContractList { get; set; } = new();
+        RadzenDataGrid<SupplierContract>? contractsGrid { get; set; }
+        private bool isContractLoading { get; set; }
+
+        async Task LoadContractData(LoadDataArgs args)
+        {
+            IsBusy = true;
+            try
+            {
+                isContractLoading = true;
+                await Task.Yield();
+
+                ContractList = await _supplierContractService!.GetList(async set =>
+                {
+                    var (page, total) = set.OrderBy(c => c.Time).AsQueryable().ToGridPage(args, contractsGrid!);
+                    contractEditor.Count = total;
+                    return await Task.FromResult(page);
+                });
+            }
+            finally { isContractLoading = false; IsBusy = false; }
+        }
+
+        private List<SupplierTerms> _termsList = new();
+        private readonly Dictionary<int, List<SupplierTerms>> _termsBySupplier = new();
+
+        // Setting the list resets the per-supplier lists the nested grids are bound to.
+        private List<SupplierTerms> TermsList { get => _termsList; set { _termsList = value; _termsBySupplier.Clear(); } }
+        RadzenDataGrid<SupplierTerms>? termsGrid { get; set; }
+
+        /// <summary>Supplier whose terms row is being added; set by the button in its detail row.</summary>
+        private int _termsSupplierId;
+
+        /// <summary>A supplier's terms, newest first.</summary>
+        private List<SupplierTerms> TermsFor(int supplierId) =>
+            // Same instance per render: a new Data list makes Radzen drop a row being inserted.
+            _termsBySupplier.TryGetValue(supplierId, out var list) ? list
+                : _termsBySupplier[supplierId] = TermsList.Where(t => t.EnergySupplierId == supplierId).OrderByDescending(t => t.Time).ToList();
+
+        /// <summary>New terms start today as a copy of the newest ones, so only what changes needs entering.</summary>
+        private SupplierTerms NewTerms()
+        {
+            var terms = new SupplierTerms();
+            var newest = TermsFor(_termsSupplierId).FirstOrDefault();
+            if (newest != null) terms.Update(newest);
+            terms.EnergySupplierId = _termsSupplierId;
+            terms.Time = _timeZoneService!.Now.Date;
+            return terms;
+        }
+
+        private async Task AddTermsAsync(int supplierId)
+        {
+            _termsSupplierId = supplierId;
+            await termsEditor.Insert();
+        }
+
+        private async Task ReloadTermsAsync()
+        {
+            TermsList = await _supplierTermsService!.GetList(set => Task.FromResult(set.ToList()));
+            StateHasChanged();
+        }
+
+        /// <summary>Short summary of the terms in force today, for the collapsed supplier row.</summary>
+        private string CurrentTermsText(int supplierId)
+        {
+            var now = _timeZoneService!.Now;
+            var terms = TermsFor(supplierId).FirstOrDefault(t => t.Time <= now);
+            if (terms == null) return T("No terms yet");
+
+            return T("From {0:dd-MM-yyyy}: purchase € {1:0.#####}, return € {2:0.#####}, bonus {3:0.#}%",
+                     terms.Time, terms.PurchaseCompensation, terms.ReturnDeliveryCompensation, terms.SolarBonusPercentage);
+        }
+
+        /// <summary>Supplier name for the contracts grid; the id when the supplier is gone.</summary>
+        private string SupplierName(int id) => SupplierList?.FirstOrDefault(s => s.Id == id)?.Name ?? id.ToString();
+
+        /// <summary>A supplier a contract refers to cannot be deleted (it would take the contract with it).</summary>
+        private bool IsSupplierUsed(int id) => ContractList?.Any(c => c.EnergySupplierId == id) ?? true;
+
+        /// <summary>A renamed supplier shows up in the contracts grid at once.</summary>
+        private async Task ReloadContractsAfterSupplierChange()
+        {
+            if (contractsGrid != null)
+                await contractsGrid.Reload();
         }
 
         // ── Who's in control ──────────────────────────────────────────────────
