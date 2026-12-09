@@ -768,6 +768,9 @@
   <data name="Feed-in revenue" xml:space="preserve"><value>Opbrengst teruglevering</value></data>
   <data name="Grid operator and transport" xml:space="preserve"><value>Netbeheer en transport</value></data>
   <data name="Energy tax reduction" xml:space="preserve"><value>Heffingskorting energiebelasting</value></data>
+  <data name="Energy tax refund on battery trading" xml:space="preserve"><value>Teruggave energiebelasting batterij</value></data>
+  <data name="Last 12 months ({0:MM-yyyy} – {1:MM-yyyy})" xml:space="preserve"><value>Laatste 12 maanden ({0:MM-yyyy} – {1:MM-yyyy})</value></data>
+  <data name="{0}, planner replay" xml:space="preserve"><value>{0}, opnieuw afgespeeld door de planner</value></data>
   <data name="Total per year" xml:space="preserve"><value>Totaal per jaar</value></data>
   <data name="Per month" xml:space="preserve"><value>Per maand</value></data>
   <data name="Planner replay: calculating ({0}/365 days)" xml:space="preserve"><value>Opnieuw afspelen door de planner: bezig ({0}/365 dagen)</value></data>

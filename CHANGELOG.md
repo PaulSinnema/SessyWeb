@@ -11,6 +11,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Entries
 **Added**, **Changed**, **Fixed** and **Removed**. Versions before v1.0.78 are documented in
 `CLAUDE.md` and the git history.
 
+## [v1.0.227] — 2026-12-09
+
+### Fixed
+- **Statistics → Financial:** column headers are translated, and an amount of zero no longer shows as "€ -0,00".
+
+## [v1.0.226] — 2026-12-09
+
+### Added
+- **Statistics → Financial:** a line for the energy tax refunded on grid electricity the battery
+  stored and returned (without netting, with a supplier that applies the correction). Only the grid
+  part of the battery's export counts; stored solar never does.
+
+### Changed
+- **Statistics → Financial:** the solar bonus now only goes to returned solar energy, unless the
+  supplier also grants it on battery energy. The planner replay also gets the bonus in daylight now.
+  The stored replays are cleared once, so a fresh replay runs with these rules.
+
+## [v1.0.225] — 2026-12-09
+
+### Fixed
+- **Statistics** failed to open (v1.0.222–224): the panel-ageing figure queried a selling price that
+  is not stored. It now prices the EPEX quarters of the period instead.
+
 ## [v1.0.224] — 2026-12-09
 
 ### Fixed

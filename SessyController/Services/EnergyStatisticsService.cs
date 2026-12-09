@@ -1291,10 +1291,13 @@ namespace SessyController.Services
         /// </summary>
         private async Task<HashSet<DateTime>> GetPossiblyCurtailedHoursAsync(DateTime start, DateTime end)
         {
-            var negative = await _measurementDataService.GetList(set =>
-                Task.FromResult(set.Where(m => m.Time >= start && m.Time <= end && m.SellingPriceEur < 0.0).ToList()));
+            // SellingPriceEur is not stored: price the EPEX quarters of the period instead.
+            var times = await _epexDataService.GetList(set =>
+                Task.FromResult(set.Where(p => p.Time >= start && p.Time <= end && p.Price.HasValue).ToList()));
+            var prices = await _calculationService.CalculateEnergyPricesBatchAsync((times ?? new()).Select(p => p.Time));
 
-            return (negative ?? new()).Select(m => new DateTime(m.Time.Year, m.Time.Month, m.Time.Day, m.Time.Hour, 0, 0)).ToHashSet();
+            return prices.Where(kv => kv.Value.Selling < 0.0)
+                         .Select(kv => new DateTime(kv.Key.Year, kv.Key.Month, kv.Key.Day, kv.Key.Hour, 0, 0)).ToHashSet();
         }
 
         private Task<Dictionary<DateTime, double>> GetSolarByQuarterAsync(DateTime start, DateTime end)

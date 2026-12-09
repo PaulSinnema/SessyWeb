@@ -5,8 +5,12 @@ using SessyCommon.Extensions;
 
 namespace SessyController.Services
 {
-    /// <summary>One measured interval: grid import/export (kWh), its EPEX price (EUR/kWh) and whether it was daylight (solar bonus).</summary>
-    public readonly record struct GridFlow(DateTime Time, double ImportKWh, double ExportKWh, double MarketPrice, bool IsDaylight = false);
+    /// <summary>
+    /// One measured interval: grid import/export (kWh), its EPEX price (EUR/kWh), whether it was daylight
+    /// (solar bonus) and what the battery charged and discharged (AC kWh), to tell battery energy from solar.
+    /// </summary>
+    public readonly record struct GridFlow(DateTime Time, double ImportKWh, double ExportKWh, double MarketPrice, bool IsDaylight = false,
+                                           double BatteryChargeKWh = 0.0, double BatteryDischargeKWh = 0.0);
 
     /// <summary>Yearly electricity bill broken down per line, all amounts incl. VAT (EUR).</summary>
     public sealed record FinancialForecast(
@@ -20,11 +24,12 @@ namespace SessyController.Services
         double ExportRevenueEur,
         double EnergyTaxEur,
         double FixedCostsEur,
-        double TaxReductionEur)
+        double TaxReductionEur,
+        double StorageTaxRefundEur = 0.0)
     {
         public double NetKWh => ImportKWh - ExportKWh;
 
-        public double TotalEur => ImportCostEur - ExportRevenueEur + EnergyTaxEur + FixedCostsEur - TaxReductionEur;
+        public double TotalEur => ImportCostEur - ExportRevenueEur + EnergyTaxEur + FixedCostsEur - TaxReductionEur - StorageTaxRefundEur;
     }
 
     /// <summary>
@@ -41,8 +46,10 @@ namespace SessyController.Services
         private readonly TariffTimelineService _tariffTimelineService;
         private readonly TimeZoneService _timeZoneService;
         private readonly SettingsService _settingsService;
+        private readonly QuarterlyMeasurementDataService _measurementDataService;
 
         public FinancialForecastService(
+            QuarterlyMeasurementDataService measurementDataService,
             EnergyHistoryDataService energyHistoryDataService,
             EPEXPricesDataService epexPricesDataService,
             TariffTimelineService tariffTimelineService,
@@ -50,6 +57,7 @@ namespace SessyController.Services
             SettingsService settingsService)
         {
             _settingsService = settingsService;
+            _measurementDataService = measurementDataService;
             _energyHistoryDataService = energyHistoryDataService;
             _epexPricesDataService = epexPricesDataService;
             _tariffTimelineService = tariffTimelineService;
@@ -87,6 +95,11 @@ namespace SessyController.Services
         /// tax and VAT apply to the net import over the period (not below zero); without it every
         /// imported kWh carries tax and VAT and an exported kWh earns market price plus the (negative)
         /// return compensation. Fixed costs and the tax reduction are pro rata per day. Pure for tests.
+        ///
+        /// Battery energy: export up to the battery's discharge counts as battery export, the rest as
+        /// solar; the solar bonus goes to solar export only, unless the supplier grants it on battery
+        /// energy. A running stock tracks which share of the battery came from the grid (import up to
+        /// the charge); that share of battery export earns the storage tax refund, never stored solar.
         /// </summary>
         internal static FinancialForecast Calculate(
             string label, DateTime from, DateTime to, IReadOnlyList<GridFlow> flows,
@@ -96,8 +109,10 @@ namespace SessyController.Services
             double importExcl = 0, exportExcl = 0;     // supply part, excl. VAT
             double netTaxBase = 0;                     // netting: energy tax on net kWh, excl. VAT
             double importTaxNoNetting = 0;             // no netting: energy tax on import, excl. VAT
+            double refundExcl = 0;                     // energy tax refunded on stored grid electricity, excl. VAT
             double vatFactorSum = 0; int vatCount = 0;
             bool anyNetting = false;
+            var stock = new BatteryStock();
 
             foreach (var f in flows)
             {
@@ -107,8 +122,11 @@ namespace SessyController.Services
 
                 double vat = tx.VatFactor;
                 vatFactorSum += vat; vatCount++;
-                double sellCompensation = EnergyPriceCalculator.SellCompensation(
-                    f.MarketPrice, supplier.SignedReturnDeliveryCompensation, supplier.SolarBonusPercentage, f.IsDaylight);
+
+                var battery = stock.Step(f);
+                double bonusKWh = supplier.SolarBonusOnBatteryExport ? f.ExportKWh : f.ExportKWh - battery.ExportKWh;
+                double exportValue = bonusKWh * (f.MarketPrice + SellCompensation(f, supplier, supplier.SolarBonusPercentage))
+                                   + (f.ExportKWh - bonusKWh) * (f.MarketPrice + SellCompensation(f, supplier, 0.0));
 
                 importKWh += f.ImportKWh;
                 exportKWh += f.ExportKWh;
@@ -117,15 +135,18 @@ namespace SessyController.Services
                 if (tx.Netting)
                 {
                     anyNetting = true;
-                    exportExcl += f.ExportKWh * (f.MarketPrice + sellCompensation);
+                    exportExcl += exportValue;
                     netTaxBase += (f.ImportKWh - f.ExportKWh) * tx.EnergyTax;
                 }
                 else
                 {
                     // Export without netting: no tax, no VAT (see EnergyPriceCalculator).
-                    exportExcl += f.ExportKWh * (f.MarketPrice + sellCompensation) / vat;
+                    exportExcl += exportValue / vat;
                     importTaxNoNetting += f.ImportKWh * tx.EnergyTax;
                 }
+
+                // Same rule as the planner: EnergyPriceCalculator.StorageTaxRefund, here excl. VAT.
+                refundExcl += battery.GridExportKWh * EnergyPriceCalculator.StorageTaxRefund(tx, supplier) / vat;
             }
 
             double avgVat = vatCount > 0 ? vatFactorSum / vatCount : 1.21;
@@ -151,7 +172,40 @@ namespace SessyController.Services
                 ExportRevenueEur: exportExcl * avgVat,
                 EnergyTaxEur: energyTaxExcl * avgVat,
                 FixedCostsEur: fixedExcl * avgVat,
-                TaxReductionEur: reductionExcl * avgVat);
+                TaxReductionEur: reductionExcl * avgVat,
+                StorageTaxRefundEur: refundExcl * avgVat);
+        }
+
+        private static double SellCompensation(GridFlow f, SupplierTerms supplier, double bonusPercentage)
+            => EnergyPriceCalculator.SellCompensation(f.MarketPrice, supplier.SignedReturnDeliveryCompensation, bonusPercentage, f.IsDaylight);
+
+        /// <summary>
+        /// Where the battery's energy came from: grid and solar kWh in stock (AC, as charged). A discharge
+        /// takes from both in proportion, so the grid share of battery export follows the mix in store.
+        /// Conversion losses are ignored; only the share matters.
+        /// </summary>
+        internal sealed class BatteryStock
+        {
+            public double GridKWh { get; private set; }
+            public double SolarKWh { get; private set; }
+
+            public double GridShare => GridKWh + SolarKWh > 0.0 ? GridKWh / (GridKWh + SolarKWh) : 0.0;
+
+            /// <summary>Folds one interval in; returns the battery's export and the grid part of it (kWh).</summary>
+            public (double ExportKWh, double GridExportKWh) Step(GridFlow f)
+            {
+                double gridCharge = Math.Min(f.ImportKWh, f.BatteryChargeKWh);
+                GridKWh += gridCharge;
+                SolarKWh += f.BatteryChargeKWh - gridCharge;
+
+                double share = GridShare;
+                double export = Math.Min(f.ExportKWh, f.BatteryDischargeKWh);
+                double taken = Math.Min(f.BatteryDischargeKWh, GridKWh + SolarKWh);
+                GridKWh -= taken * share;
+                SolarKWh -= taken * (1.0 - share);
+
+                return (export, export * share);
+            }
         }
 
         /// <summary>
@@ -173,6 +227,11 @@ namespace SessyController.Services
                 .FirstPer(p => p.Time, p => p.Price!.Value);
 
             var sortedPrices = prices.OrderBy(p => p.Key).ToList();
+
+            var battery = QuarterlyFactsService.NewestPerQuarter(await _measurementDataService.GetList(async set =>
+                    await Task.FromResult(set.Where(m => m.Time >= from && m.Time <= to).ToList())).ConfigureAwait(false))
+                .ToDictionary(m => m.Time.DateFloorQuarter(), m => (m.BatteryChargedKWh, m.BatteryDischargedKWh));
+
             var flows = new List<GridFlow>();
 
             foreach (var interval in QuarterlyFactsService.GridIntervals(history))
@@ -182,10 +241,27 @@ namespace SessyController.Services
 
                 double? price = PriceFor(prices, sortedPrices, interval.Start, interval.End);
                 if (price.HasValue && (importKWh > 0.0 || exportKWh > 0.0))
-                    flows.Add(new GridFlow(interval.Start, importKWh, exportKWh, price.Value, IsDaylight(interval.Start)));
+                {
+                    var (charged, discharged) = BatteryOver(battery, interval.Start, interval.End);
+                    flows.Add(new GridFlow(interval.Start, importKWh, exportKWh, price.Value, IsDaylight(interval.Start), charged, discharged));
+                }
             }
 
             return flows;
+        }
+
+        /// <summary>Battery charge and discharge (kWh) over the quarters of an interval.</summary>
+        private static (double Charged, double Discharged) BatteryOver(
+            Dictionary<DateTime, (double Charged, double Discharged)> battery, DateTime start, DateTime end)
+        {
+            double charged = 0.0, discharged = 0.0;
+            for (var q = start.DateFloorQuarter(); q < end; q = q.AddMinutes(15))
+            {
+                if (!battery.TryGetValue(q, out var b)) continue;
+                charged += b.Charged;
+                discharged += b.Discharged;
+            }
+            return (charged, discharged);
         }
 
         /// <summary>True between sunrise and sunset at the configured location (solar bonus).</summary>

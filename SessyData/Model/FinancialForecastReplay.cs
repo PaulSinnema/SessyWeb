@@ -41,5 +41,8 @@ namespace SessyData.Model
         public double FixedCostsEur { get; set; }
 
         public double TaxReductionEur { get; set; }
+
+        /// <summary>Energy tax refunded on grid electricity the battery stored and returned (EUR).</summary>
+        public double StorageTaxRefundEur { get; set; }
     }
 }

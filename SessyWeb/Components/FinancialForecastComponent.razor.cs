@@ -56,6 +56,7 @@ namespace SessyWeb.Components
             new(T("Electricity bought"), last.ImportCostEur, replay?.ImportCostEur, true),
             new(T("Feed-in revenue"), -last.ExportRevenueEur, -replay?.ExportRevenueEur, true),
             new(T("Energy tax"), last.EnergyTaxEur, replay?.EnergyTaxEur, true),
+            new(T("Energy tax refund on battery trading"), -last.StorageTaxRefundEur, -replay?.StorageTaxRefundEur, true),
             new(T("Grid operator and transport"), last.FixedCostsEur, replay?.FixedCostsEur, true),
             new(T("Energy tax reduction"), -last.TaxReductionEur, -replay?.TaxReductionEur, true),
             new(T("Total per year"), last.TotalEur, replay?.TotalEur, true, Bold: true),
@@ -65,14 +66,18 @@ namespace SessyWeb.Components
         private string Format(double? value, bool isEuro)
         {
             if (!value.HasValue) return "–";
+            if (Math.Abs(value.Value) < 0.005) value = 0.0; // no "-0,00"
             return isEuro ? value.Value.ToString("C", GetFormatProvider()) : value.Value.ToString("N0", GetFormatProvider());
         }
 
         private string FormatDifference(Line line)
             => (line.Difference > 0 ? "+" : "") + Format(line.Difference, line.IsEuro); // "–" while no replay
 
+        // Headers built here, not from the stored English labels, so they follow the language.
+        private string LastYearHeader => T("Last 12 months ({0:MM-yyyy} – {1:MM-yyyy})", _lastYear!.From, _lastYear.To.AddDays(-1));
+
         private string ReplayHeader => _replay != null
-            ? $"{_replay.Forecast.Label} ({_replay.CalculatedAt.ToString("dd-MM HH:mm", GetFormatProvider())})"
+            ? $"{T("{0}, planner replay", _replay.Forecast.From.Year)} ({_replay.CalculatedAt.ToString("dd-MM HH:mm", GetFormatProvider())})"
             : _replayProgress.HasValue ? T("Planner replay: calculating ({0}/365 days)", _replayProgress) : T("Planner replay: pending");
     }
 }

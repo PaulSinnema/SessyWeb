@@ -20,11 +20,14 @@ namespace SessyTests.Services
             Netting = netting
         };
 
-        private static SupplierTerms Supplier(double returnCompensation = 0.02, double bonus = 0.0) => new()
+        private static SupplierTerms Supplier(double returnCompensation = 0.02, double bonus = 0.0,
+                                              bool taxCorrection = false, bool bonusOnBattery = false) => new()
         {
             PurchaseCompensation = 0.02,
             ReturnDeliveryCompensation = returnCompensation,
-            SolarBonusPercentage = bonus
+            SolarBonusPercentage = bonus,
+            BatteryTaxCorrection = taxCorrection,
+            SolarBonusOnBatteryExport = bonusOnBattery
         };
 
         private static readonly List<GridFlow> Flows =
@@ -77,6 +80,111 @@ namespace SessyTests.Services
 
             Assert.Equal(4.0 * 0.32, f.ExportRevenueEur, 6);
             Assert.Equal(10.0 * 0.12 * 1.21, f.ImportCostEur, 6);
+        }
+
+        // ── Battery energy: storage tax refund and solar bonus ─────────────
+
+        private static readonly DateTime Day = new(2026, 1, 1);
+
+        private static FinancialForecast Battery(bool netting, SupplierTerms supplier, params GridFlow[] flows)
+            => FinancialForecastService.Calculate("t", Day, Day.AddDays(1), flows, _ => Tariffs(netting), _ => supplier);
+
+        // Night: 5 kWh from the grid into the battery. Evening: battery returns 4 kWh to the grid.
+        private static readonly GridFlow GridCharge = new(Day.AddHours(3), 5.0, 0.0, 0.10, false, BatteryChargeKWh: 5.0);
+        private static readonly GridFlow BatteryExport = new(Day.AddHours(19), 0.0, 4.0, 0.30, false, BatteryDischargeKWh: 4.0);
+
+        [Fact]
+        public void Grid_charged_battery_export_earns_the_refund()
+        {
+            var f = Battery(false, Supplier(taxCorrection: true), GridCharge, BatteryExport);
+
+            Assert.Equal(4.0 * 0.10 * 1.21, f.StorageTaxRefundEur, 6);
+            Assert.Equal(Battery(false, Supplier(), GridCharge, BatteryExport).TotalEur - f.StorageTaxRefundEur, f.TotalEur, 6);
+        }
+
+        [Fact]
+        public void No_refund_with_netting_or_without_the_correction()
+        {
+            Assert.Equal(0.0, Battery(true, Supplier(taxCorrection: true), GridCharge, BatteryExport).StorageTaxRefundEur);
+            Assert.Equal(0.0, Battery(false, Supplier(taxCorrection: false), GridCharge, BatteryExport).StorageTaxRefundEur);
+        }
+
+        [Fact]
+        public void Stored_solar_earns_no_refund()
+        {
+            // Midday: 5 kWh solar into the battery while exporting the rest, no import.
+            var solarCharge = new GridFlow(Day.AddHours(12), 0.0, 1.0, 0.05, true, BatteryChargeKWh: 5.0);
+            var f = Battery(false, Supplier(taxCorrection: true), solarCharge, BatteryExport);
+
+            Assert.Equal(0.0, f.StorageTaxRefundEur, 9);
+        }
+
+        [Fact]
+        public void Mixed_stock_refunds_only_the_grid_share()
+        {
+            // 3 kWh grid + 1 kWh solar in store: 75 % of the battery export is grid electricity.
+            var grid = new GridFlow(Day.AddHours(3), 3.0, 0.0, 0.10, false, BatteryChargeKWh: 3.0);
+            var solar = new GridFlow(Day.AddHours(12), 0.0, 0.0, 0.05, true, BatteryChargeKWh: 1.0);
+            var export = new GridFlow(Day.AddHours(19), 0.0, 2.0, 0.30, false, BatteryDischargeKWh: 2.0);
+
+            var f = Battery(false, Supplier(taxCorrection: true), grid, solar, export);
+
+            Assert.Equal(2.0 * 0.75 * 0.10 * 1.21, f.StorageTaxRefundEur, 6);
+        }
+
+        [Fact]
+        public void Battery_covering_the_house_earns_no_refund()
+        {
+            // Discharge to the house only: nothing crosses the meter outwards.
+            var house = new GridFlow(Day.AddHours(19), 0.0, 0.0, 0.30, false, BatteryDischargeKWh: 4.0);
+
+            Assert.Equal(0.0, Battery(false, Supplier(taxCorrection: true), GridCharge, house).StorageTaxRefundEur, 9);
+        }
+
+        [Fact]
+        public void Charging_with_more_than_the_import_counts_the_rest_as_solar()
+        {
+            // 2 kWh imported while charging 4 kWh: half grid, half solar.
+            var charge = new GridFlow(Day.AddHours(10), 2.0, 0.0, 0.10, true, BatteryChargeKWh: 4.0);
+            var export = new GridFlow(Day.AddHours(19), 0.0, 4.0, 0.30, false, BatteryDischargeKWh: 4.0);
+
+            Assert.Equal(4.0 * 0.5 * 0.10 * 1.21, Battery(false, Supplier(taxCorrection: true), charge, export).StorageTaxRefundEur, 6);
+        }
+
+        [Fact]
+        public void BatteryStock_drains_both_parts_in_proportion()
+        {
+            var stock = new FinancialForecastService.BatteryStock();
+            stock.Step(new GridFlow(Day, 3.0, 0.0, 0.1, BatteryChargeKWh: 3.0));
+            stock.Step(new GridFlow(Day, 0.0, 0.0, 0.1, BatteryChargeKWh: 1.0));
+
+            var (export, gridExport) = stock.Step(new GridFlow(Day, 0.0, 1.0, 0.1, BatteryDischargeKWh: 2.0));
+
+            Assert.Equal((1.0, 0.75), (export, gridExport));
+            Assert.Equal(1.5, stock.GridKWh, 9);
+            Assert.Equal(0.5, stock.SolarKWh, 9);
+        }
+
+        [Fact]
+        public void Solar_bonus_goes_to_solar_export_only()
+        {
+            // Daylight: 3 kWh exported, 1 kWh of it from the battery.
+            var flow = new GridFlow(Day.AddHours(13), 0.0, 3.0, 0.10, true, BatteryDischargeKWh: 1.0);
+
+            var f = Battery(false, Supplier(returnCompensation: -0.02, bonus: 10.0), flow);
+
+            double solar = 2.0 * (0.10 + 0.02) * 1.10, battery = 1.0 * (0.10 + 0.02);
+            Assert.Equal(solar + battery, f.ExportRevenueEur, 6);
+        }
+
+        [Fact]
+        public void Solar_bonus_on_battery_export_when_the_supplier_grants_it()
+        {
+            var flow = new GridFlow(Day.AddHours(13), 0.0, 3.0, 0.10, true, BatteryDischargeKWh: 1.0);
+
+            var f = Battery(false, Supplier(returnCompensation: -0.02, bonus: 10.0, bonusOnBattery: true), flow);
+
+            Assert.Equal(3.0 * (0.10 + 0.02) * 1.10, f.ExportRevenueEur, 6);
         }
     }
 }

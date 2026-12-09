@@ -178,6 +178,7 @@ namespace SessyController.Services
                 var points = new List<PricePoint>();
                 var netLoads = new List<double>();
                 var marketPrices = new List<double>();
+                var daylights = new List<bool>();
 
                 for (var t = day; t < day.AddDays(2) && t < horizonEnd; t = t.AddMinutes(15))
                 {
@@ -200,6 +201,7 @@ namespace SessyController.Services
                         StorageTaxRefundEurPerKWh: quarterPrices.StorageTaxRefund));
                     netLoads.Add(netLoadWh);
                     marketPrices.Add(p.Value);
+                    daylights.Add(daylight);
                 }
 
                 if (points.Count < 96) continue;   // incomplete day (missing prices)
@@ -216,7 +218,8 @@ namespace SessyController.Services
                 {
                     var step = result.Plan[i];
                     double gridWh = netLoads[i] + (step.ChargeKW - step.DischargeKW) * Units.QuarterHours * 1000.0;
-                    flows.Add(new GridFlow(step.Start, Math.Max(0.0, gridWh) / 1000.0, Math.Max(0.0, -gridWh) / 1000.0, marketPrices[i]));
+                    flows.Add(new GridFlow(step.Start, Math.Max(0.0, gridWh) / 1000.0, Math.Max(0.0, -gridWh) / 1000.0, marketPrices[i], daylights[i],
+                        step.ChargeKW * Units.QuarterHours, step.DischargeKW * Units.QuarterHours));
                 }
 
                 socKWh = Math.Clamp(result.Plan[95].SocEndKWh, 0.0, capKWh);
@@ -268,12 +271,13 @@ namespace SessyController.Services
             ExportRevenueEur = f.ExportRevenueEur,
             EnergyTaxEur = f.EnergyTaxEur,
             FixedCostsEur = f.FixedCostsEur,
-            TaxReductionEur = f.TaxReductionEur
+            TaxReductionEur = f.TaxReductionEur,
+            StorageTaxRefundEur = f.StorageTaxRefundEur
         };
 
         private static FinancialForecastSimulation ToSimulation(FinancialForecastReplay r) =>
             new(r.CalculatedAt, r.Days, new FinancialForecast(r.Label, r.From, r.To, r.Netting,
-                r.ImportKWh, r.ExportKWh, r.ImportCostEur, r.ExportRevenueEur, r.EnergyTaxEur, r.FixedCostsEur, r.TaxReductionEur));
+                r.ImportKWh, r.ExportKWh, r.ImportCostEur, r.ExportRevenueEur, r.EnergyTaxEur, r.FixedCostsEur, r.TaxReductionEur, r.StorageTaxRefundEur));
 
         public override void Dispose()
         {

@@ -601,6 +601,9 @@ namespace SessyData.Migrations
                     b.Property<bool>("Netting")
                         .HasColumnType("INTEGER");
 
+                    b.Property<double>("StorageTaxRefundEur")
+                        .HasColumnType("REAL");
+
                     b.Property<double>("TaxReductionEur")
                         .HasColumnType("REAL");
 
