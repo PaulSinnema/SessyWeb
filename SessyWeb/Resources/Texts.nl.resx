@@ -131,9 +131,9 @@
   <data name="Purchase compensation" xml:space="preserve"><value>Inkoopvergoeding</value></data>
   <data name="Return delivery costs (positive)" xml:space="preserve"><value>Terugleverkosten (positief)</value></data>
   <data name="Solar bonus (%)" xml:space="preserve"><value>Zonnebonus (%)</value></data>
-  <data name="Net management cost" xml:space="preserve"><value>Netbeheerkosten</value></data>
-  <data name="Fixed transport fee" xml:space="preserve"><value>Vaste transportkosten</value></data>
-  <data name="Capacity transport fee" xml:space="preserve"><value>Capaciteitstarief transport</value></data>
+  <data name="Grid operator costs per year" xml:space="preserve"><value>Netbeheerkosten per jaar</value></data>
+  <data name="Other grid operator costs per year" xml:space="preserve"><value>Overige netbeheerkosten per jaar</value></data>
+  <data name="Supplier fixed fee per year" xml:space="preserve"><value>Vaste vergoeding leverancier per jaar</value></data>
   <data name="Netting" xml:space="preserve"><value>Salderen</value></data>
   <data name="Gas energy tax (€/m³)" xml:space="preserve"><value>Energiebelasting gas (€/m³)</value></data>
   <data name="Gas supplier markup (€/m³)" xml:space="preserve"><value>Opslag leverancier gas (€/m³)</value></data>

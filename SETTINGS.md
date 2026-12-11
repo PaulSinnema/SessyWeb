@@ -1,4 +1,4 @@
-# Settings reference
+﻿# Settings reference
 
 Every setting on the **Settings** page in the SessyWeb UI, tab by tab, with its default and what it
 does. These take effect immediately — no restart. Values that live in `appsettings.json` instead (the
@@ -102,7 +102,7 @@ These tabs manage data or expose tools rather than plain settings:
   return-on-investment figures are broken down by.
 - **Investments** — the cost and, for the battery, the cycle life of each investment. Feeds the
   calculated cycle cost and the payback/ROI statistics.
-- **Taxes** — what the government and grid operator charge (energy tax, VAT, netting, fixed fees,
+- **Taxes** — what the government and grid operator charge (energy tax, VAT, netting, *Grid operator costs per year* = the grid operator's all-in amount from the bill, *Other grid operator costs per year* = anything not in that amount (normally 0), *Supplier fixed fee per year*,
   gas taxes), valid from a date. Together with the supplier below it turns a raw EPEX price into the
   all-in buy/sell price the planner and statistics use. All amounts excl. VAT.
 - **Suppliers** — two grids. *Contracts*: which supplier applies from which date (the newest

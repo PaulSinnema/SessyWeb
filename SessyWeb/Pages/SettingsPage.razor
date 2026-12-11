@@ -665,17 +665,17 @@
                                     <RadzenNumeric @bind-Value="t.TaxReduction" Style="width:100%" Format="0.######" />
                                 </EditTemplate>
                             </RadzenDataGridColumn>
-                            <RadzenDataGridColumn Property="@nameof(Taxes.NetManagementCost)" Title="@T("Net management cost")">
+                            <RadzenDataGridColumn Property="@nameof(Taxes.NetManagementCost)" Title="@T("Grid operator costs per year")">
                                 <EditTemplate Context="t">
                                     <RadzenNumeric @bind-Value="t.NetManagementCost" Style="width:100%" Format="0.######" />
                                 </EditTemplate>
                             </RadzenDataGridColumn>
-                            <RadzenDataGridColumn Property="@nameof(Taxes.FixedTransportFee)" Title="@T("Fixed transport fee")">
+                            <RadzenDataGridColumn Property="@nameof(Taxes.FixedTransportFee)" Title="@T("Other grid operator costs per year")">
                                 <EditTemplate Context="t">
                                     <RadzenNumeric @bind-Value="t.FixedTransportFee" Style="width:100%" Format="0.######" />
                                 </EditTemplate>
                             </RadzenDataGridColumn>
-                            <RadzenDataGridColumn Property="@nameof(Taxes.CapacityTransportFee)" Title="@T("Capacity transport fee")">
+                            <RadzenDataGridColumn Property="@nameof(Taxes.CapacityTransportFee)" Title="@T("Supplier fixed fee per year")">
                                 <EditTemplate Context="t">
                                     <RadzenNumeric @bind-Value="t.CapacityTransportFee" Style="width:100%" Format="0.######" />
                                 </EditTemplate>

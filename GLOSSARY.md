@@ -73,8 +73,9 @@ Kept in English on purpose: solver, heatmap, fit, model, horizon, arbitrage, pri
 | Tax reduction | Heffingskorting |
 | Value added tax (VAT) | Btw |
 | Standing charge | Vastrecht |
-| Fixed transport fee | Vaste transportkosten |
-| Net management cost | Netbeheerkosten |
+| Other grid operator costs per year | Overige netbeheerkosten per jaar |
+| Supplier fixed fee per year | Vaste vergoeding leverancier per jaar |
+| Grid operator costs per year | Netbeheerkosten per jaar |
 | Supplier markup | Opslag leverancier |
 | Purchase compensation | Inkoopvergoeding |
 | Solar bonus | Zonnebonus |

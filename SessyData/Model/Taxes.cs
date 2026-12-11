@@ -43,15 +43,15 @@ namespace SessyData.Model
         /// </summary>
         public double TaxReduction { get; set; }
         /// <summary>
-        /// Yearly cost for net management (Capaciteitstarief).
+        /// Grid operator's all-in yearly costs as on the bill (capacity, standing charge, metering, connection).
         /// </summary>
         public double NetManagementCost { get; set; }
         /// <summary>
-        /// Fixed fee for your connection (Vastrecht transport).
+        /// Other yearly grid operator costs not in NetManagementCost; normally 0.
         /// </summary>
         public double FixedTransportFee { get; set; }
         /// <summary>
-        /// Fee for transport depending on the capacity of the connection (Capaciteitstarief transport).
+        /// Supplier's fixed yearly fee (vaste vergoeding).
         /// </summary>
         public double CapacityTransportFee { get; set; }
         /// <summary>

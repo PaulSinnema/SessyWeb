@@ -11,6 +11,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Entries
 **Added**, **Changed**, **Fixed** and **Removed**. Versions before v1.0.78 are documented in
 `CLAUDE.md` and the git history.
 
+## [v1.0.228] — 2026-12-11
+
+### Changed
+- **Settings → Taxes:** clearer column names: *Grid operator costs per year* (the all-in amount from your bill), *Other grid operator costs per year* (normally 0) and *Supplier fixed fee per year*. Stored values are unchanged.
+
 ## [v1.0.227] — 2026-12-09
 
 ### Fixed
