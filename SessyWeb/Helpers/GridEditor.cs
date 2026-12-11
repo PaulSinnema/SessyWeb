@@ -53,7 +53,16 @@ namespace SessyWeb.Helpers
         public async Task Cancel(T item)
         {
             Grid.CancelEditRow(item);
-            await Grid.Reload();
+
+            if (item.Id == 0)
+            {
+                Count--; // Radzen already removed the unsaved new row
+                return;
+            }
+
+            // Restore only this row from the database: a full reload would close other open rows and drop their edits.
+            var stored = await _service.Get(set => Task.FromResult(set.FirstOrDefault(s => s.Id == item.Id)));
+            if (stored != null) item.Update(stored);
         }
 
         public async Task Delete(T item)

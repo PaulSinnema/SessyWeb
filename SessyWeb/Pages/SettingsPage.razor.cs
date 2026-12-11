@@ -27,6 +27,7 @@ namespace SessyWeb.Pages
         [Inject] private EnergySupplierDataService? _energySupplierService { get; set; }
         [Inject] private SupplierTermsDataService? _supplierTermsService { get; set; }
         [Inject] private SupplierContractDataService? _supplierContractService { get; set; }
+        [Inject] private FinancialForecastSimulationService? _forecastSimulation { get; set; }
         [Inject] private SessyWebControlDataService? _controlService { get; set; }
         [Inject] private ConfigurationCheckService? _checkService { get; set; }
         [Inject] private NotificationService? _notificationService { get; set; }
@@ -291,15 +292,23 @@ namespace SessyWeb.Pages
 
         private GridEditor<SupplierTerms>? _termsEditor;
         private GridEditor<SupplierTerms> termsEditor => _termsEditor ??= new(_supplierTermsService!, () => termsGrid,
-            NewTerms, ReloadTermsAsync);
+            NewTerms, TariffsChanged);
 
         private GridEditor<SupplierContract>? _contractEditor;
         private GridEditor<SupplierContract> contractEditor => _contractEditor ??= new(_supplierContractService!, () => contractsGrid,
-            () => new SupplierContract { Time = _timeZoneService!.Now.Date, EnergySupplierId = SupplierList?.FirstOrDefault()?.Id ?? 0 });
+            () => new SupplierContract { Time = _timeZoneService!.Now.Date, EnergySupplierId = SupplierList?.FirstOrDefault()?.Id ?? 0 },
+            TariffsChanged);
 
         private GridEditor<Taxes>? _taxEditor;
         private GridEditor<Taxes> taxEditor => _taxEditor ??= new(_taxesService!, () => taxesGrid,
-            () => new Taxes { Time = _timeZoneService!.Now.Date });
+            () => new Taxes { Time = _timeZoneService!.Now.Date }, TariffsChanged);
+
+        /// <summary>Taxes, contracts or supplier terms changed: the yearly forecast replay must use them.</summary>
+        private Task TariffsChanged()
+        {
+            _forecastSimulation?.RequestRecalculation();
+            return Task.CompletedTask;
+        }
 
         // ── Investment Groups ─────────────────────────────────────────────────
 
@@ -587,11 +596,30 @@ namespace SessyWeb.Pages
             await termsEditor.Insert();
         }
 
-        private async Task ReloadTermsAsync()
+        // Terms rows keep their list and objects, so other rows stay open with their edits.
+        private async Task OnTermsCreate(SupplierTerms terms)
         {
-            TermsList = await _supplierTermsService!.GetList(set => Task.FromResult(set.ToList()));
-            StateHasChanged();
+            await termsEditor.OnCreate(terms);
+            if (!_termsList.Contains(terms)) _termsList.Add(terms);
+            var list = TermsFor(terms.EnergySupplierId);
+            if (!list.Contains(terms)) list.Add(terms);
+            SortNewestFirst(list); // the grid already shows the row; the order applies on the next reload
         }
+
+        private async Task OnTermsUpdate(SupplierTerms terms)
+        {
+            await termsEditor.OnUpdate(terms);
+            SortNewestFirst(TermsFor(terms.EnergySupplierId));
+        }
+
+        private async Task DeleteTermsAsync(SupplierTerms terms)
+        {
+            _termsList.Remove(terms);
+            TermsFor(terms.EnergySupplierId).Remove(terms);
+            await termsEditor.Delete(terms);
+        }
+
+        private static void SortNewestFirst(List<SupplierTerms> list) => list.Sort((a, b) => Nullable.Compare(b.Time, a.Time));
 
         /// <summary>Short summary of the terms in force today, for the collapsed supplier row.</summary>
         private string CurrentTermsText(int supplierId)

@@ -7,7 +7,7 @@
     <EmptyContent>@(T("Not enough data: needs meter readings for the last 12 months and a Taxes row valid next year."))</EmptyContent>
     <ChildContent>
         <RadzenText TextStyle="TextStyle.Body2" class="rz-mt-1">
-            @TM("All amounts incl. VAT, at the market prices of the last 12 full months and the tariffs from the Taxes page. <b>Last 12 months</b>: measured grid import and export at the tariffs that applied. <b>Planner replay</b>: the planner replans that year day by day at the tariffs valid on 1 January {0} (netting {1}), from the measured house load and solar; this is what to expect. It runs once a week in the background (a few minutes).", _nextYear!.From.Year, (_nextYear.Netting ? T("On") : T("Off")).ToLowerInvariant())
+            @TM("All amounts incl. VAT, at the market prices of the last 12 full months and the tariffs from the Taxes page. <b>Last 12 months</b>: measured grid import and export at the tariffs that applied. <b>Planner replay</b>: the planner replans that year day by day at the tariffs valid on 1 January {0} (netting {1}), from the measured house load and solar; this is what to expect. It runs once a week in the background (a few minutes), and a few minutes after you change the taxes or supplier settings.", _nextYear!.From.Year, (_nextYear.Netting ? T("On") : T("Off")).ToLowerInvariant())
         </RadzenText>
 
         <div style="width: 100%; overflow-x: auto;" class="rz-mt-2">

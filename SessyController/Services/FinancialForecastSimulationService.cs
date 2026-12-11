@@ -21,7 +21,7 @@ namespace SessyController.Services
     /// house load, solar, temperature and market prices, one 48-hour solve per day (the first 24 hours
     /// kept), SOC carried from day to day. The grid flows that plan implies are priced like the other
     /// forecast columns. Runs in the background when the newest stored replay is a week old or there
-    /// is none, and stores one row per run in FinancialForecastReplays; the Statistics page only reads
+    /// is none, or a few minutes after a tariff change (RequestRecalculation), and stores one row per run in FinancialForecastReplays; the Statistics page only reads
     /// the newest row.
     /// </summary>
     public class FinancialForecastSimulationService : BackgroundService
@@ -29,6 +29,13 @@ namespace SessyController.Services
 
         /// <summary>At most one replay per week.</summary>
         private static readonly TimeSpan RecalculateAfter = TimeSpan.FromDays(7);
+
+        /// <summary>Quiet time after the last tariff change, so a series of edits costs one replay.</summary>
+        public static readonly TimeSpan SettleTime = TimeSpan.FromMinutes(5);
+
+        private readonly SemaphoreSlim _wake = new(0, 1);
+        private readonly object _lock = new();
+        private DateTime? _changedAt; // newest tariff change not yet replayed
 
         private readonly IServiceScope _scope;
         private readonly LoggingService<FinancialForecastSimulationService> _logger;
@@ -40,6 +47,26 @@ namespace SessyController.Services
 
         /// <summary>Days done in the running replay, or null when idle.</summary>
         public int? ProgressDays { get; private set; }
+
+        /// <summary>A tariff change is waiting for its replay.</summary>
+        public bool RecalculationPending { get { lock (_lock) return _changedAt != null; } }
+
+        /// <summary>Taxes, contracts or supplier terms changed: replay once the edits have settled.</summary>
+        public void RequestRecalculation()
+        {
+            lock (_lock) _changedAt = _timeZoneService.Now;
+            if (_wake.CurrentCount == 0) _wake.Release();
+        }
+
+        /// <summary>Time until the next replay is due; zero = now. Weekly, or SettleTime after a change, whichever is first.</summary>
+        public static TimeSpan DueIn(DateTime now, DateTime? calculatedAt, DateTime? changedAt)
+        {
+            if (calculatedAt == null) return TimeSpan.Zero;
+            var due = calculatedAt.Value + RecalculateAfter;
+            if (changedAt != null && changedAt.Value + SettleTime < due) due = changedAt.Value + SettleTime;
+            var wait = due - now;
+            return wait > TimeSpan.Zero ? wait : TimeSpan.Zero;
+        }
 
         public FinancialForecastSimulationService(
             IServiceScopeFactory scopeFactory,
@@ -61,6 +88,7 @@ namespace SessyController.Services
 
             while (!stoppingToken.IsCancellationRequested)
             {
+                var wait = TimeSpan.FromHours(1);
                 try
                 {
                     // Inside the loop so a failed read is retried an hour later instead of stopping the service.
@@ -70,8 +98,24 @@ namespace SessyController.Services
                         Result = latest == null ? null : ToSimulation(latest);
                     }
 
-                    if (Result == null || _timeZoneService.Now - Result.CalculatedAt >= RecalculateAfter)
+                    DateTime? changedAt;
+                    lock (_lock) changedAt = _changedAt;
+                    var due = DueIn(_timeZoneService.Now, Result?.CalculatedAt, changedAt);
+
+                    if (due == TimeSpan.Zero)
+                    {
+                        var before = Result?.CalculatedAt;
                         await RunAsync(stoppingToken).ConfigureAwait(false);
+
+                        // A change made during the run stays pending and gets its own replay.
+                        lock (_lock) if (_changedAt == changedAt) _changedAt = null;
+
+                        if (Result?.CalculatedAt != before) wait = TimeSpan.Zero; // re-evaluate at once
+                    }
+                    else if (due < wait)
+                    {
+                        wait = due;
+                    }
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
@@ -86,11 +130,14 @@ namespace SessyController.Services
                     ProgressDays = null;
                 }
 
+                if (wait == TimeSpan.Zero) continue;
+
                 try
                 {
-                    await Task.Delay(TimeSpan.FromHours(1), stoppingToken).ConfigureAwait(false);
+                    // Woken early by RequestRecalculation.
+                    await _wake.WaitAsync(wait, stoppingToken).ConfigureAwait(false);
                 }
-                catch (TaskCanceledException)
+                catch (OperationCanceledException)
                 {
                     break;
                 }

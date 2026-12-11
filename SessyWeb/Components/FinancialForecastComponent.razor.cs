@@ -24,6 +24,7 @@ namespace SessyWeb.Components
         private FinancialForecast? _nextYear; // only for the tariff year and netting in the intro
         private FinancialForecastSimulation? _replay;
         private int? _replayProgress;
+        private bool _replayPending;
         private List<Line> _lines = new();
 
         protected override async Task OnInitializedAsync()
@@ -44,6 +45,7 @@ namespace SessyWeb.Components
                 _nextYear = forecast?.NextYear;
                 _replay = SimulationService?.Result;
                 _replayProgress = SimulationService?.ProgressDays;
+                _replayPending = SimulationService?.RecalculationPending ?? false;
                 _lines = _lastYear == null ? new() : BuildLines(_lastYear, _replay?.Forecast);
             });
         }
@@ -76,8 +78,10 @@ namespace SessyWeb.Components
         // Headers built here, not from the stored English labels, so they follow the language.
         private string LastYearHeader => T("Last 12 months ({0:MM-yyyy} – {1:MM-yyyy})", _lastYear!.From, _lastYear.To.AddDays(-1));
 
-        private string ReplayHeader => _replay != null
-            ? $"{T("{0}, planner replay", _replay.Forecast.From.Year)} ({_replay.CalculatedAt.ToString("dd-MM HH:mm", GetFormatProvider())})"
-            : _replayProgress.HasValue ? T("Planner replay: calculating ({0}/365 days)", _replayProgress) : T("Planner replay: pending");
+        private string ReplayHeader => _replayProgress.HasValue
+            ? T("Planner replay: calculating ({0}/365 days)", _replayProgress)
+            : _replay == null ? T("Planner replay: pending")
+            : $"{T("{0}, planner replay", _replay.Forecast.From.Year)} ({_replay.CalculatedAt.ToString("dd-MM HH:mm", GetFormatProvider())})"
+              + (_replayPending ? $" – {T("waiting to recalculate after a tariff change")}" : "");
     }
 }

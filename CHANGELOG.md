@@ -11,6 +11,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Entries
 **Added**, **Changed**, **Fixed** and **Removed**. Versions before v1.0.78 are documented in
 `CLAUDE.md` and the git history.
 
+## [v1.0.230] — 2026-12-11
+
+### Changed
+- **Statistics → Financial:** the planner replay for next year is recalculated 5 minutes after you save or delete taxes, contracts or supplier terms, not only once a week. While it waits, the column header says so.
+
+## [v1.0.229] — 2026-12-11
+
+### Fixed
+- **Settings grids:** several rows can be open for editing at once again without losing work. Saving a supplier-terms row closed the other open rows and silently dropped their changes; cancelling a row in any settings grid did the same.
+
 ## [v1.0.228] — 2026-12-11
 
 ### Changed

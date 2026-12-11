@@ -784,7 +784,7 @@
                         </HeaderTemplate>
                         <Template Context="sup">
                             <RadzenDataGrid @ref="termsGrid" Data="@TermsFor(sup.Id)" TItem="SupplierTerms"
-                                            RowUpdate="@termsEditor.OnUpdate" RowCreate="@termsEditor.OnCreate"
+                                            RowUpdate="@OnTermsUpdate" RowCreate="@OnTermsCreate"
                                             Responsive="true" Density="Density.Compact">
                                 <HeaderTemplate>
                                     <RadzenButton ButtonStyle="ButtonStyle.Success" Icon="add_circle" Size="ButtonSize.Small"
@@ -834,7 +834,7 @@
                                             <RadzenButton Icon="edit" ButtonStyle="ButtonStyle.Light" Variant="Variant.Flat" Size="ButtonSize.Small"
                                                           Click="@(args => termsEditor.Edit(k))" @onclick:stopPropagation="true" aria-label="@T("Edit")" />
                                             <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Flat" Size="ButtonSize.Small" Shade="Shade.Lighter" class="rz-ms-1"
-                                                          Click="@(args => termsEditor.Delete(k))" @onclick:stopPropagation="true" aria-label="@T("Delete")" />
+                                                          Click="@(args => DeleteTermsAsync(k))" @onclick:stopPropagation="true" aria-label="@T("Delete")" />
                                         </Template>
                                         <EditTemplate Context="k">
                                             <RadzenButton Icon="check" ButtonStyle="ButtonStyle.Success" Variant="Variant.Flat" Size="ButtonSize.Small"
