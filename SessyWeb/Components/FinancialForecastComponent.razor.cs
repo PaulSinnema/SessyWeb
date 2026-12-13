@@ -7,7 +7,7 @@ namespace SessyWeb.Components
     /// Next year's electricity bill: last 12 months as measured, plus the difference between the planner's
     /// replays of that year at next year's tariffs and at its own (from the background service).
     /// </summary>
-    public partial class FinancialForecastComponent : BaseComponent
+    public partial class FinancialForecastComponent : BaseComponent, IDisposable
     {
         [Inject]
         private FinancialForecastService? FinancialForecastService { get; set; }
@@ -28,10 +28,50 @@ namespace SessyWeb.Components
         private int _replayTotal;
         private bool _replayPending;
         private List<Line> _lines = new();
+        private readonly CancellationTokenSource _cts = new();
 
         protected override async Task OnInitializedAsync()
         {
             await LoadAsync();
+            _ = PollAsync(_cts.Token);
+        }
+
+        /// <summary>While a replay runs or is due: refresh the progress header, reload once a new result is stored.</summary>
+        private async Task PollAsync(CancellationToken ct)
+        {
+            if (SimulationService == null) return;
+
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+            try
+            {
+                while (await timer.WaitForNextTickAsync(ct))
+                {
+                    if (!_replayProgress.HasValue && !_replayPending && _replay != null) continue; // idle: nothing to show
+
+                    if (!ReferenceEquals(SimulationService.Result, _replay))
+                    {
+                        await InvokeAsync(LoadAsync);
+                        continue;
+                    }
+
+                    var progress = SimulationService.ProgressDays;
+                    var pending = SimulationService.RecalculationPending;
+                    if (progress == _replayProgress && pending == _replayPending) continue;
+
+                    _replayProgress = progress;
+                    _replayTotal = SimulationService.ProgressTotalDays;
+                    _replayPending = pending;
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (ObjectDisposedException) { } // circuit gone
+        }
+
+        public void Dispose()
+        {
+            _cts.Cancel();
+            _cts.Dispose();
         }
 
         private async Task LoadAsync()
