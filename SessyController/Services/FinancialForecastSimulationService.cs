@@ -13,16 +13,17 @@ using SessyCommon;
 
 namespace SessyController.Services
 {
-    /// <summary>Outcome of a yearly replay, as the Statistics page reads it.</summary>
-    public sealed record FinancialForecastSimulation(DateTime CalculatedAt, int Days, FinancialForecast Forecast);
+    /// <summary>Outcome of one run, as the Statistics page reads it: the replay at next year's tariffs and the same year at its own tariffs.</summary>
+    public sealed record FinancialForecastSimulation(DateTime CalculatedAt, int Days, FinancialForecast Forecast, FinancialForecast Baseline);
 
     /// <summary>
-    /// Replays the last 12 full months through the real planner with next year's tariffs: measured
-    /// house load, solar, temperature and market prices, one 48-hour solve per day (the first 24 hours
-    /// kept), SOC carried from day to day. The grid flows that plan implies are priced like the other
-    /// forecast columns. Runs in the background when the newest stored replay is a week old or there
-    /// is none, or a few minutes after a tariff change (RequestRecalculation), and stores one row per run in FinancialForecastReplays; the Statistics page only reads
-    /// the newest row.
+    /// Replays the last 12 full months through the real planner twice, at next year's tariffs and at the
+    /// tariffs that applied: measured house load, solar, temperature and market prices, one 48-hour solve
+    /// per day (the first 24 hours kept), SOC carried from day to day. The grid flows each plan implies are
+    /// priced like the other forecast columns. The page adds only the difference to the measured year: a
+    /// replay knows load and solar in advance, and that hindsight is the same in both. Runs in the background when the newest stored replay is a week old or there
+    /// is none, or a few minutes after a tariff change (RequestRecalculation), and stores two rows per run in FinancialForecastReplays; the Statistics page only reads
+    /// the newest pair.
     /// </summary>
     public class FinancialForecastSimulationService : BackgroundService
     {
@@ -45,8 +46,11 @@ namespace SessyController.Services
 
         public FinancialForecastSimulation? Result { get; private set; }
 
-        /// <summary>Days done in the running replay, or null when idle.</summary>
+        /// <summary>Days done in the running run (both replays), or null when idle.</summary>
         public int? ProgressDays { get; private set; }
+
+        /// <summary>Days a whole run replays: twice the year.</summary>
+        public int ProgressTotalDays { get; private set; } = 730;
 
         /// <summary>A tariff change is waiting for its replay.</summary>
         public bool RecalculationPending { get { lock (_lock) return _changedAt != null; } }
@@ -92,11 +96,7 @@ namespace SessyController.Services
                 try
                 {
                     // Inside the loop so a failed read is retried an hour later instead of stopping the service.
-                    if (Result == null)
-                    {
-                        var latest = await _replayDataService.GetLatestAsync().ConfigureAwait(false);
-                        Result = latest == null ? null : ToSimulation(latest);
-                    }
+                    Result ??= await LoadLatestAsync().ConfigureAwait(false);
 
                     DateTime? changedAt;
                     lock (_lock) changedAt = _changedAt;
@@ -213,81 +213,96 @@ namespace SessyController.Services
 
             var strategy = GreedyStrategy.For(settings.Strategy);
 
-            double socKWh = minSocKWh;
-            var flows = new List<GridFlow>();
-            int days = 0;
-
-            for (var day = from; day < to; day = day.AddDays(1))
+            // One year replayed with the given tariffs: 48-hour solves, first day kept, SOC carried over.
+            async Task<(List<GridFlow> Flows, int Days)> ReplayAsync(Func<DateTime, Taxes?> taxesAt, Func<DateTime, SupplierTerms> termsAt, int progressOffset)
             {
-                ct.ThrowIfCancellationRequested();
+                double socKWh = minSocKWh;
+                var flows = new List<GridFlow>();
+                int days = 0;
 
-                // 48-hour horizon like the live planner; only the first day is kept.
-                var points = new List<PricePoint>();
-                var netLoads = new List<double>();
-                var marketPrices = new List<double>();
-                var daylights = new List<bool>();
-
-                for (var t = day; t < day.AddDays(2) && t < horizonEnd; t = t.AddMinutes(15))
+                for (var day = from; day < to; day = day.AddDays(1))
                 {
-                    double? p = PriceAt(prices, t);
-                    if (!p.HasValue) break;
+                    ct.ThrowIfCancellationRequested();
 
-                    // Missing load: the quarter is unknown, take the day's average rather than zero.
-                    var load = consumption.TryGetValue(t, out var c) ? c : DayAverage(consumption, t);
-                    double netLoadWh = load.Watts * Units.QuarterHours - solarKWh.GetValueOrDefault(t) * 1000.0;
+                    var points = new List<PricePoint>();
+                    var netLoads = new List<double>();
+                    var marketPrices = new List<double>();
+                    var daylights = new List<bool>();
 
-                    bool daylight = _timeZoneService.GetSunlightLevel(t, settings.Latitude, settings.Longitude) == SolCalc.Data.SunlightLevel.Daylight;
-                    var quarterPrices = EnergyPriceCalculator.Prices(tx, supplier, p.Value, daylight);
+                    for (var t = day; t < day.AddDays(2) && t < horizonEnd; t = t.AddMinutes(15))
+                    {
+                        double? p = PriceAt(prices, t);
+                        var quarterTaxes = taxesAt(t);
+                        if (!p.HasValue || quarterTaxes == null) break;
 
+                        // Missing load: the quarter is unknown, take the day's average rather than zero.
+                        var load = consumption.TryGetValue(t, out var c) ? c : DayAverage(consumption, t);
+                        double netLoadWh = load.Watts * Units.QuarterHours - solarKWh.GetValueOrDefault(t) * 1000.0;
 
-                    points.Add(new PricePoint(t, quarterPrices.Buying, quarterPrices.Selling, netLoadWh, netLoadWh < 0.0 ? -netLoadWh : 0.0,
-                        MaxChargeKW: baseChargeKW < maxChargeKW ? baseChargeKW : null,
-                        MaxDischargeKW: baseDischargeKW < maxDischargeKW ? baseDischargeKW : null,
-                        TemperatureC: load.TempC, Temperature48hC: load.TempC,
-                        BatterySellEurPerKWh: quarterPrices.BatterySelling,
-                        StorageTaxRefundEurPerKWh: quarterPrices.StorageTaxRefund));
-                    netLoads.Add(netLoadWh);
-                    marketPrices.Add(p.Value);
-                    daylights.Add(daylight);
+                        bool daylight = _timeZoneService.GetSunlightLevel(t, settings.Latitude, settings.Longitude) == SolCalc.Data.SunlightLevel.Daylight;
+                        var quarterPrices = EnergyPriceCalculator.Prices(quarterTaxes, termsAt(t), p.Value, daylight);
+
+                        points.Add(new PricePoint(t, quarterPrices.Buying, quarterPrices.Selling, netLoadWh, netLoadWh < 0.0 ? -netLoadWh : 0.0,
+                            MaxChargeKW: baseChargeKW < maxChargeKW ? baseChargeKW : null,
+                            MaxDischargeKW: baseDischargeKW < maxDischargeKW ? baseDischargeKW : null,
+                            TemperatureC: load.TempC, Temperature48hC: load.TempC,
+                            BatterySellEurPerKWh: quarterPrices.BatterySelling,
+                            StorageTaxRefundEurPerKWh: quarterPrices.StorageTaxRefund));
+                        netLoads.Add(netLoadWh);
+                        marketPrices.Add(p.Value);
+                        daylights.Add(daylight);
+                    }
+
+                    if (points.Count < 96) continue;   // incomplete day (missing prices or taxes)
+
+                    var spec = new BatterySpec(capKWh, socKWh, maxChargeKW, maxDischargeKW, chargeEff, dischargeEff,
+                        ChargeTaper: taper, Efficiency: efficiency, DischargeCapability: dischargeCapability,
+                        ChargeFloor: floor, ChargeCapability: chargeCapability);
+                    var bounds = points.Select(p => new SocBound(p.Start, minSocKWh, capKWh)).ToList();
+
+                    var result = await strategy.SolveAsync(new SolveContext(points, spec, opt, bounds)).ConfigureAwait(false);
+                    if (result == null || result.Plan.Count < 96) continue;
+
+                    for (int i = 0; i < 96; i++)
+                    {
+                        var step = result.Plan[i];
+                        double gridWh = netLoads[i] + (step.ChargeKW - step.DischargeKW) * Units.QuarterHours * 1000.0;
+                        flows.Add(new GridFlow(step.Start, Math.Max(0.0, gridWh) / 1000.0, Math.Max(0.0, -gridWh) / 1000.0, marketPrices[i], daylights[i],
+                            step.ChargeKW * Units.QuarterHours, step.DischargeKW * Units.QuarterHours));
+                    }
+
+                    socKWh = Math.Clamp(result.Plan[95].SocEndKWh, 0.0, capKWh);
+                    days++;
+                    ProgressDays = progressOffset + days;
+
+                    // Let the live services breathe between days.
+                    await Task.Yield();
                 }
 
-                if (points.Count < 96) continue;   // incomplete day (missing prices)
-
-                var spec = new BatterySpec(capKWh, socKWh, maxChargeKW, maxDischargeKW, chargeEff, dischargeEff,
-                    ChargeTaper: taper, Efficiency: efficiency, DischargeCapability: dischargeCapability,
-                    ChargeFloor: floor, ChargeCapability: chargeCapability);
-                var bounds = points.Select(p => new SocBound(p.Start, minSocKWh, capKWh)).ToList();
-
-                var result = await strategy.SolveAsync(new SolveContext(points, spec, opt, bounds)).ConfigureAwait(false);
-                if (result == null || result.Plan.Count < 96) continue;
-
-                for (int i = 0; i < 96; i++)
-                {
-                    var step = result.Plan[i];
-                    double gridWh = netLoads[i] + (step.ChargeKW - step.DischargeKW) * Units.QuarterHours * 1000.0;
-                    flows.Add(new GridFlow(step.Start, Math.Max(0.0, gridWh) / 1000.0, Math.Max(0.0, -gridWh) / 1000.0, marketPrices[i], daylights[i],
-                        step.ChargeKW * Units.QuarterHours, step.DischargeKW * Units.QuarterHours));
-                }
-
-                socKWh = Math.Clamp(result.Plan[95].SocEndKWh, 0.0, capKWh);
-                days++;
-                ProgressDays = days;
-
-                // Let the live services breathe between days.
-                await Task.Yield();
+                return (flows, days);
             }
 
-            if (days == 0) return;
+            // Both replays know load and solar in advance; only their difference is used, so that hindsight cancels out.
+            int yearDays = (int)(to - from).TotalDays;
+            ProgressTotalDays = 2 * yearDays;
+
+            var next = await ReplayAsync(_ => tx, _ => supplier, 0).ConfigureAwait(false);
+            var baseline = await ReplayAsync(tariffs.TaxesAt, tariffs.TermsAt, yearDays).ConfigureAwait(false);
+            if (next.Days == 0 || baseline.Days == 0) return;
 
             var forecast = FinancialForecastService.Calculate($"{nextYearStart.Year}, planner replay",
-                nextYearStart, nextYearStart.AddYears(1), flows, _ => tx, _ => supplier);
+                nextYearStart, nextYearStart.AddYears(1), next.Flows, _ => tx, _ => supplier);
+            var baselineForecast = FinancialForecastService.Calculate(FinancialForecastReplayDataService.BaselineLabel,
+                from, to, baseline.Flows, tariffs.TaxesAt, tariffs.TermsAt);
 
-            var row = ToRow(_timeZoneService.Now, days, forecast);
-            await _replayDataService.AddRange([row]).ConfigureAwait(false);
-            Result = ToSimulation(row);
+            var calculatedAt = _timeZoneService.Now;
+            var row = ToRow(calculatedAt, next.Days, forecast);
+            var baselineRow = ToRow(calculatedAt, baseline.Days, baselineForecast);
+            await _replayDataService.AddRange([row, baselineRow]).ConfigureAwait(false);
+            Result = ToSimulation(row, baselineRow);
 
-            _logger.LogWarning($"Financial forecast simulation: {days} days in {sw.Elapsed.TotalSeconds:F0} s, " +
-                               $"import {forecast.ImportKWh:F0} kWh, export {forecast.ExportKWh:F0} kWh, total €{forecast.TotalEur:F0}.");
+            _logger.LogWarning($"Financial forecast simulation: {next.Days} + {baseline.Days} days in {sw.Elapsed.TotalSeconds:F0} s, " +
+                               $"next year €{forecast.TotalEur:F0}, same year at its own tariffs €{baselineForecast.TotalEur:F0}.");
         }
 
         private static double? PriceAt(Dictionary<DateTime, double> prices, DateTime t)
@@ -322,9 +337,21 @@ namespace SessyController.Services
             StorageTaxRefundEur = f.StorageTaxRefundEur
         };
 
-        private static FinancialForecastSimulation ToSimulation(FinancialForecastReplay r) =>
-            new(r.CalculatedAt, r.Days, new FinancialForecast(r.Label, r.From, r.To, r.Netting,
-                r.ImportKWh, r.ExportKWh, r.ImportCostEur, r.ExportRevenueEur, r.EnergyTaxEur, r.FixedCostsEur, r.TaxReductionEur, r.StorageTaxRefundEur));
+        /// <summary>Newest run with both replays; a run from before the baseline existed counts as none, so it is redone.</summary>
+        private async Task<FinancialForecastSimulation?> LoadLatestAsync()
+        {
+            var replay = await _replayDataService.GetLatestAsync(baseline: false).ConfigureAwait(false);
+            var baseline = await _replayDataService.GetLatestAsync(baseline: true).ConfigureAwait(false);
+
+            return replay == null || baseline == null || replay.CalculatedAt != baseline.CalculatedAt ? null : ToSimulation(replay, baseline);
+        }
+
+        private static FinancialForecastSimulation ToSimulation(FinancialForecastReplay replay, FinancialForecastReplay baseline) =>
+            new(replay.CalculatedAt, replay.Days, ToForecast(replay), ToForecast(baseline));
+
+        private static FinancialForecast ToForecast(FinancialForecastReplay r) =>
+            new(r.Label, r.From, r.To, r.Netting,
+                r.ImportKWh, r.ExportKWh, r.ImportCostEur, r.ExportRevenueEur, r.EnergyTaxEur, r.FixedCostsEur, r.TaxReductionEur, r.StorageTaxRefundEur);
 
         public override void Dispose()
         {

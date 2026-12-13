@@ -11,6 +11,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Entries
 **Added**, **Changed**, **Fixed** and **Removed**. Versions before v1.0.78 are documented in
 `CLAUDE.md` and the git history.
 
+## [v1.0.231] — 2026-12-13
+
+### Changed
+- **Statistics → Financial: a more cautious forecast for next year.** The planner now replays the last 12 months twice: at next year's tariffs and at the tariffs that applied then. Only the difference is added to what you actually paid. The replay knows house load and solar in advance, which made the old forecast look better than reality; that advantage is now the same on both sides and cancels out. The columns are *Last 12 months*, *Forecast* and *Difference*. The first recalculation runs right after the update and takes twice as long as before.
+
 ## [v1.0.230] — 2026-12-11
 
 ### Changed

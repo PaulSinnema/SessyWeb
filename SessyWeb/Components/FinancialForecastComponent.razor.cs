@@ -4,8 +4,8 @@ using SessyController.Services;
 namespace SessyWeb.Components
 {
     /// <summary>
-    /// Next year's electricity bill: last 12 months as measured next to the planner's replay of that
-    /// year at next year's tariffs (from the background service).
+    /// Next year's electricity bill: last 12 months as measured, plus the difference between the planner's
+    /// replays of that year at next year's tariffs and at its own (from the background service).
     /// </summary>
     public partial class FinancialForecastComponent : BaseComponent
     {
@@ -15,15 +15,17 @@ namespace SessyWeb.Components
         [Inject]
         private FinancialForecastSimulationService? SimulationService { get; set; }
 
-        private sealed record Line(string Label, double LastYear, double? Replay, bool IsEuro, bool Bold = false)
+        /// <summary>Difference is next-year replay minus own-tariff replay; the forecast is the measured year plus that.</summary>
+        private sealed record Line(string Label, double LastYear, double? Difference, bool IsEuro, bool Bold = false)
         {
-            public double? Difference => Replay - LastYear;
+            public double? Forecast => LastYear + Difference;
         }
 
         private FinancialForecast? _lastYear;
         private FinancialForecast? _nextYear; // only for the tariff year and netting in the intro
         private FinancialForecastSimulation? _replay;
         private int? _replayProgress;
+        private int _replayTotal;
         private bool _replayPending;
         private List<Line> _lines = new();
 
@@ -45,25 +47,32 @@ namespace SessyWeb.Components
                 _nextYear = forecast?.NextYear;
                 _replay = SimulationService?.Result;
                 _replayProgress = SimulationService?.ProgressDays;
+                _replayTotal = SimulationService?.ProgressTotalDays ?? 0;
                 _replayPending = SimulationService?.RecalculationPending ?? false;
-                _lines = _lastYear == null ? new() : BuildLines(_lastYear, _replay?.Forecast);
+                _lines = _lastYear == null ? new() : BuildLines(_lastYear, _replay);
             });
         }
 
-        private List<Line> BuildLines(FinancialForecast last, FinancialForecast? replay) =>
-        [
-            new(T("Grid import (kWh)"), last.ImportKWh, replay?.ImportKWh, false),
-            new(T("Grid export (kWh)"), last.ExportKWh, replay?.ExportKWh, false),
-            new(T("Net (kWh)"), last.NetKWh, replay?.NetKWh, false),
-            new(T("Electricity bought"), last.ImportCostEur, replay?.ImportCostEur, true),
-            new(T("Feed-in revenue"), -last.ExportRevenueEur, -replay?.ExportRevenueEur, true),
-            new(T("Energy tax"), last.EnergyTaxEur, replay?.EnergyTaxEur, true),
-            new(T("Energy tax refund on battery trading"), -last.StorageTaxRefundEur, -replay?.StorageTaxRefundEur, true),
-            new(T("Grid operator and transport"), last.FixedCostsEur, replay?.FixedCostsEur, true),
-            new(T("Energy tax reduction"), -last.TaxReductionEur, -replay?.TaxReductionEur, true),
-            new(T("Total per year"), last.TotalEur, replay?.TotalEur, true, Bold: true),
-            new(T("Per month"), last.TotalEur / 12.0, replay?.TotalEur / 12.0, true)
-        ];
+        private List<Line> BuildLines(FinancialForecast last, FinancialForecastSimulation? run)
+        {
+            // Per line: next-year replay minus own-tariff replay; null while no run is stored.
+            double? D(Func<FinancialForecast, double> value) => run == null ? null : value(run.Forecast) - value(run.Baseline);
+
+            return
+            [
+                new(T("Grid import (kWh)"), last.ImportKWh, D(f => f.ImportKWh), false),
+                new(T("Grid export (kWh)"), last.ExportKWh, D(f => f.ExportKWh), false),
+                new(T("Net (kWh)"), last.NetKWh, D(f => f.NetKWh), false),
+                new(T("Electricity bought"), last.ImportCostEur, D(f => f.ImportCostEur), true),
+                new(T("Feed-in revenue"), -last.ExportRevenueEur, D(f => -f.ExportRevenueEur), true),
+                new(T("Energy tax"), last.EnergyTaxEur, D(f => f.EnergyTaxEur), true),
+                new(T("Energy tax refund on battery trading"), -last.StorageTaxRefundEur, D(f => -f.StorageTaxRefundEur), true),
+                new(T("Grid operator and transport"), last.FixedCostsEur, D(f => f.FixedCostsEur), true),
+                new(T("Energy tax reduction"), -last.TaxReductionEur, D(f => -f.TaxReductionEur), true),
+                new(T("Total per year"), last.TotalEur, D(f => f.TotalEur), true, Bold: true),
+                new(T("Per month"), last.TotalEur / 12.0, D(f => f.TotalEur / 12.0), true)
+            ];
+        }
 
         private string Format(double? value, bool isEuro)
         {
@@ -75,13 +84,21 @@ namespace SessyWeb.Components
         private string FormatDifference(Line line)
             => (line.Difference > 0 ? "+" : "") + Format(line.Difference, line.IsEuro); // "–" while no replay
 
+        private const string IntroText =
+            "All amounts incl. VAT, at the market prices of the last 12 full months and the tariffs from the Taxes page. " +
+            "<b>Last 12 months</b>: measured grid import and export at the tariffs that applied. " +
+            "<b>Forecast {0}</b>: the planner replays that year twice, day by day from the measured house load and solar: once at the tariffs that applied " +
+            "and once at the tariffs valid on 1 January {0} (netting {1}). Only the difference between the two (the last column) is added to the measured year, " +
+            "so the planner knowing load and solar in advance does not flatter the forecast. " +
+            "It runs once a week in the background (a few minutes), and a few minutes after you change the taxes or supplier settings.";
+
         // Headers built here, not from the stored English labels, so they follow the language.
         private string LastYearHeader => T("Last 12 months ({0:MM-yyyy} – {1:MM-yyyy})", _lastYear!.From, _lastYear.To.AddDays(-1));
 
-        private string ReplayHeader => _replayProgress.HasValue
-            ? T("Planner replay: calculating ({0}/365 days)", _replayProgress)
-            : _replay == null ? T("Planner replay: pending")
-            : $"{T("{0}, planner replay", _replay.Forecast.From.Year)} ({_replay.CalculatedAt.ToString("dd-MM HH:mm", GetFormatProvider())})"
+        private string ForecastHeader => _replayProgress.HasValue
+            ? T("Forecast: calculating ({0}/{1} days)", _replayProgress, _replayTotal)
+            : _replay == null ? T("Forecast: pending")
+            : $"{T("Forecast {0}", _replay.Forecast.From.Year)} ({_replay.CalculatedAt.ToString("dd-MM HH:mm", GetFormatProvider())})"
               + (_replayPending ? $" – {T("waiting to recalculate after a tariff change")}" : "");
     }
 }

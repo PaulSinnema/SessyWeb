@@ -7,9 +7,13 @@ namespace SessyData.Services
     {
         public FinancialForecastReplayDataService(IServiceScopeFactory serviceScopeFactory) : base(serviceScopeFactory) { }
 
-        /// <summary>Newest stored replay, or null when none has run yet.</summary>
-        public async Task<FinancialForecastReplay?> GetLatestAsync() =>
+        /// <summary>Label of the replay at the tariffs that applied, stored next to the next-year replay of the same run.</summary>
+        public const string BaselineLabel = "Baseline replay";
+
+        /// <summary>Newest stored replay at next year's tariffs (baseline false) or at the tariffs that applied (true); null when none.</summary>
+        public async Task<FinancialForecastReplay?> GetLatestAsync(bool baseline) =>
             await Get(async set =>
-                await Task.FromResult(set.OrderByDescending(r => r.CalculatedAt).FirstOrDefault()));
+                await Task.FromResult((baseline ? set.Where(r => r.Label == BaselineLabel) : set.Where(r => r.Label != BaselineLabel))
+                    .OrderByDescending(r => r.CalculatedAt).FirstOrDefault()));
     }
 }
