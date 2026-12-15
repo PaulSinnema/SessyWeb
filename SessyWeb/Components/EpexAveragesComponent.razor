@@ -1,0 +1,70 @@
+﻿@using Radzen
+@using Radzen.Blazor
+@inherits BaseComponent
+
+<RadzenStack Gap="0.75rem" class="rz-p-2">
+    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
+        <RadzenSwitch Value="@_includeTaxes" Change="@((bool value) => IncludeTaxesChanged(value))" Name="includeTaxes" />
+        <RadzenLabel Text="@T("Including taxes")" Component="includeTaxes" />
+        <InfoTipComponent Text="@T("Off: the EPEX market price per kWh. On: the buying price per kWh, i.e. market price plus energy tax, supplier costs and VAT as on the Taxes page.")" />
+    </RadzenStack>
+
+    @if (Loading)
+    {
+        <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" Size="ProgressBarCircularSize.Medium" />
+    }
+    else if (_buckets.Count == 0)
+    {
+        <RadzenText TextStyle="TextStyle.Body1">@T("No prices in this period.")</RadzenText>
+    }
+    else
+    {
+        <RadzenStack Orientation="Orientation.Horizontal" Wrap="FlexWrap.Wrap" Gap="0.75rem">
+            <StatCardComponent Title="@T("Average")" Value="@Euro(_average)" Highlight="true" />
+            <StatCardComponent Title="@T("Lowest")" Value="@Euro(_lowest)" />
+            <StatCardComponent Title="@T("Highest")" Value="@Euro(_highest)" />
+            <StatCardComponent Title="@T("Average daily spread")" Value="@Euro(_dailySpread)"
+                               InfoTooltip="@T("Per day the highest minus the lowest price, averaged over the period: roughly what a battery can gain per kWh at most.")" />
+            <StatCardComponent Title="@T("Negative prices")" Value="@($"{_negativePct.ToString("0.0", GetFormatProvider())} %")"
+                               InfoTooltip="@T("Share of the quarters with a price below zero.")" />
+        </RadzenStack>
+
+        <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">@ChartTitle</RadzenText>
+        <RadzenChart Style="width: 100%; height: 40vh; min-height: 340px;">
+            <RadzenChartTooltipOptions Shared="true" />
+            <RadzenLegend Position="LegendPosition.Bottom" Visible="true" />
+
+            <RadzenLineSeries Data="@_buckets" Title="@T("Highest")" CategoryProperty="Label" ValueProperty="Highest"
+                              Stroke="var(--sessy-discharge-line)" StrokeWidth="1" LineType="LineType.Dotted" />
+            <RadzenLineSeries Data="@_buckets" Title="@T("Average")" CategoryProperty="Label" ValueProperty="Average"
+                              Stroke="var(--rz-text-color)" StrokeWidth="2" />
+            <RadzenLineSeries Data="@_buckets" Title="@T("Lowest")" CategoryProperty="Label" ValueProperty="Lowest"
+                              Stroke="var(--sessy-charge-line)" StrokeWidth="1" LineType="LineType.Dotted" />
+            <RadzenLineSeries Data="@_buckets" Title="@T("Trend")" CategoryProperty="Label" ValueProperty="Trend"
+                              Stroke="var(--sessy-delta-line)" StrokeWidth="2" LineType="LineType.Dashed" />
+
+            <RadzenCategoryAxis LabelAutoRotation="-45" />
+            <RadzenValueAxis Formatter="@FormatEuro">
+                <RadzenGridLines Visible="true" />
+                <RadzenAxisTitle Text="€/kWh" />
+            </RadzenValueAxis>
+        </RadzenChart>
+        <RadzenText TextStyle="TextStyle.Caption">@T("Trend: the straight line that fits the averages best. Rising means prices went up over the period.")</RadzenText>
+
+        @if (_hours.Count > 0)
+        {
+            <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">@T("Average price per hour of the day")</RadzenText>
+            <RadzenChart Style="width: 100%; height: 30vh; min-height: 260px;">
+                <RadzenChartTooltipOptions Shared="true" />
+                <RadzenLegend Visible="false" />
+                <RadzenColumnSeries Data="@_hours" Title="@T("Average")" CategoryProperty="Hour" ValueProperty="Average"
+                                    Fill="var(--sessy-year-1-area)" Stroke="var(--sessy-year-1-line)" StrokeWidth="1" />
+                <RadzenCategoryAxis />
+                <RadzenValueAxis Formatter="@FormatEuro">
+                    <RadzenGridLines Visible="true" />
+                    <RadzenAxisTitle Text="€/kWh" />
+                </RadzenValueAxis>
+            </RadzenChart>
+        }
+    }
+</RadzenStack>

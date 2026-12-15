@@ -11,6 +11,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Entries
 **Added**, **Changed**, **Fixed** and **Removed**. Versions before v1.0.78 are documented in
 `CLAUDE.md` and the git history.
 
+## [v1.0.233] — 2026-12-15
+
+### Added
+- **EPEX prices: new first tab *Averages*.** For the period chosen in the date picker: average, lowest and highest price, average daily spread and share of negative prices, a chart of the average with its lowest, highest and trend line (per hour, day or month depending on the period), and the average price per hour of the day. A switch shows market prices or buying prices including taxes. The table moved to the second tab *All prices*.
+
 ## [v1.0.232] — 2026-12-13
 
 ### Changed

@@ -1040,4 +1040,55 @@
   <data name="Expand a supplier to see its terms per start date, excl. VAT. New terms (e.g. Slim Terugleveren switched on) start from their date; the contract stays the same." xml:space="preserve">
     <value>Klap een leverancier open voor de voorwaarden per startdatum, excl. btw. Nieuwe voorwaarden (bijv. Slim Terugleveren aangezet) gelden vanaf hun datum; het contract blijft hetzelfde.</value>
   </data>
+  <data name="Averages" xml:space="preserve">
+    <value>Gemiddelden</value>
+  </data>
+  <data name="All prices" xml:space="preserve">
+    <value>Alle prijzen</value>
+  </data>
+  <data name="Including taxes" xml:space="preserve">
+    <value>Inclusief belastingen</value>
+  </data>
+  <data name="Off: the EPEX market price per kWh. On: the buying price per kWh, i.e. market price plus energy tax, supplier costs and VAT as on the Taxes page." xml:space="preserve">
+    <value>Uit: de EPEX-marktprijs per kWh. Aan: de inkoopprijs per kWh, dus marktprijs plus energiebelasting, leverancierskosten en btw zoals op de pagina Belastingen.</value>
+  </data>
+  <data name="No prices in this period." xml:space="preserve">
+    <value>Geen prijzen in deze periode.</value>
+  </data>
+  <data name="Lowest" xml:space="preserve">
+    <value>Laagste</value>
+  </data>
+  <data name="Highest" xml:space="preserve">
+    <value>Hoogste</value>
+  </data>
+  <data name="Average daily spread" xml:space="preserve">
+    <value>Gemiddelde dagspreiding</value>
+  </data>
+  <data name="Per day the highest minus the lowest price, averaged over the period: roughly what a battery can gain per kWh at most." xml:space="preserve">
+    <value>Per dag de hoogste min de laagste prijs, gemiddeld over de periode: ongeveer wat een batterij per kWh maximaal kan verdienen.</value>
+  </data>
+  <data name="Negative prices" xml:space="preserve">
+    <value>Negatieve prijzen</value>
+  </data>
+  <data name="Share of the quarters with a price below zero." xml:space="preserve">
+    <value>Aandeel van de kwartieren met een prijs onder nul.</value>
+  </data>
+  <data name="Trend" xml:space="preserve">
+    <value>Trend</value>
+  </data>
+  <data name="Trend: the straight line that fits the averages best. Rising means prices went up over the period." xml:space="preserve">
+    <value>Trend: de rechte lijn die het best bij de gemiddelden past. Stijgend betekent dat de prijzen in de periode omhoog gingen.</value>
+  </data>
+  <data name="Average price per hour of the day" xml:space="preserve">
+    <value>Gemiddelde prijs per uur van de dag</value>
+  </data>
+  <data name="Price per hour" xml:space="preserve">
+    <value>Prijs per uur</value>
+  </data>
+  <data name="Price per day" xml:space="preserve">
+    <value>Prijs per dag</value>
+  </data>
+  <data name="Price per month" xml:space="preserve">
+    <value>Prijs per maand</value>
+  </data>
 </root>
