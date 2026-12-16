@@ -94,6 +94,42 @@ namespace SessyWeb.Components
         /// <summary>The mirror image: our plan as the shadow while Charged is executing.</summary>
         public bool ShowOurShadow => ShowOther && ChargedHasTheAreas;
 
+        /// <summary>Long series name → short legend name; the long one becomes the legend hint.</summary>
+        private static readonly Dictionary<string, string> LegendNames = new()
+        {
+            ["Buying price (€/kWh)"] = "Buy €/kWh",
+            ["Selling price (€/kWh)"] = "Sell €/kWh",
+            ["Cost basis delivered (€/kWh)"] = "Cost basis €/kWh",
+            ["Revenue (€/quarter)"] = "Revenue €",
+            ["Zero Net Home"] = "ZNH",
+            ["Hold reserve"] = "Reserve",
+            ["Throttle loss charge (kW)"] = "Throttle charge kW",
+            ["Throttle loss discharge (kW)"] = "Throttle disch. kW",
+            ["Planned charge (kW)"] = "Charge kW",
+            ["Planned discharge (kW)"] = "Discharge kW",
+            ["⟨Charged⟩ charge (kW)"] = "Charged charge kW",
+            ["⟨Charged⟩ discharge (kW)"] = "Charged disch. kW",
+            ["⟨SessyWeb⟩ charge (kW)"] = "SessyWeb charge kW",
+            ["⟨SessyWeb⟩ discharge (kW)"] = "SessyWeb disch. kW",
+            ["Charge power actual (kW)"] = "Actual charge kW",
+            ["Discharge power actual (kW)"] = "Actual disch. kW",
+            ["Smoothed buying price (€/kWh)"] = "Buy avg €/kWh",
+            ["Smoothed selling price (€/kWh)"] = "Sell avg €/kWh",
+            ["⟨SessyWeb⟩ charge remaining (kWh)"] = "SoC kWh",
+            ["⟨Charged⟩ charge remaining (kWh)"] = "Charged SoC kWh",
+            ["Solar power (kWh/quarter)"] = "Solar kWh",
+            ["Charge needed (kWh)"] = "Needed kWh",
+            ["Est. consumption (W)"] = "Use W",
+            ["Delta lowest price (€/kWh)"] = "Δ lowest €/kWh"
+        };
+
+        /// <summary>Short legend name for a series, in the page language.</summary>
+        private string L(string longName) => T(LegendNames[longName]);
+
+        /// <summary>Short → long names for the legend hints (read by the script in _Layout).</summary>
+        private string LegendHintsJson => System.Text.Json.JsonSerializer.Serialize(
+            LegendNames.GroupBy(n => T(n.Value)).ToDictionary(g => g.Key, g => T(g.First().Key)));
+
         public double ChartMin => -ChartMinMax;
         public double ChartMax => ChartMinMax;
 
@@ -190,11 +226,8 @@ namespace SessyWeb.Components
                 _taxesForDate = now.Date;
             }
 
-            // Find the exact current quarter in the series and set its NowLineHeight to ChartMax
-            // so the vertical bar spans the full chart height.
+            // The current quarter carries the vertical "now" line.
             NowQuarter = QuarterlyInfos.FirstOrDefault(q => q.Time == nowQuarter);
-            if (NowQuarter != null)
-                NowQuarter.NowLineHeight = ChartMax;
         }
 
         private DateTime _taxesForDate = DateTime.MinValue;

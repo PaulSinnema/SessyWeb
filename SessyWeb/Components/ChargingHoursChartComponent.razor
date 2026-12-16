@@ -77,14 +77,14 @@
     <RadzenLabel Text="@T("Show {0}", OtherName)" Component="showOther" Style="font-size: 0.85em;" />
 </div>
 
-<div class="now-chart" style="width: 100%; overflow: auto;">
+<div class="now-chart" style="width: 100%; overflow: auto;" data-legend-hints="@LegendHintsJson">
     <RadzenChart AllowZoom="true" AllowPan="true" Style=@GraphStyle @ref=@QuarterlyHourChart AllowSeriesHover="false">
-        <RadzenLegend Position="@((ScreenInfo?.IsMobile ?? false) ? LegendPosition.Right : LegendPosition.Top)" Visible="true" />
+        <RadzenLegend Position="LegendPosition.Right" Visible="true" />
         <RadzenChartTooltipOptions Shared="false" Visible="true" />
 
         <RadzenColumnSeries Data="@QuarterlyInfos"
                             CategoryProperty="Time"
-                            Title="@T("Buying price (€/kWh)")"
+                            Title="@L("Buying price (€/kWh)")"
                             Fill="#324ab2"
                             Stroke="#324ab2"
                             ValueProperty="BuyingPrice">
@@ -102,20 +102,12 @@
                                             OffsetY="300"
                                             Fill="orange" />
                 }
-                @if (ShowAll && NowQuarter != null)
-                {
-                    <RadzenSeriesAnnotation Data="@NowQuarter"
-                                            Text="@T("← now")"
-                                            OffsetX="50"
-                                            OffsetY="-150"
-                                            Fill="white" />
-                }
             </ChildContent>
         </RadzenColumnSeries>
 
         <RadzenColumnSeries Data="@QuarterlyInfos"
                             CategoryProperty="Time"
-                            Title="@T("Selling price (€/kWh)")"
+                            Title="@L("Selling price (€/kWh)")"
                             Fill="#00aae4"
                             Stroke="#00aae4"
                             LineType="LineType.Dashed"
@@ -131,7 +123,7 @@
 
         <RadzenColumnSeries Data="@QuarterlyInfos"
                             CategoryProperty="Time"
-                            Title="@T("Cost basis delivered (€/kWh)")"
+                            Title="@L("Cost basis delivered (€/kWh)")"
                             Fill="#9b59b6"
                             Stroke="#9b59b6"
                             ValueProperty="ProjectedCostBasisDeliveredEur">
@@ -147,7 +139,7 @@
                             Data="@QuarterlyInfos"
                             Stroke="green"
                             Fill="orange"
-                            Title="@T("Revenue (€/quarter)")"
+                            Title="@L("Revenue (€/quarter)")"
                             CategoryProperty="Time"
                             ValueProperty="Profit">
             <TooltipTemplate Context="data">
@@ -181,7 +173,7 @@
                           CategoryProperty="Time"
                           Fill="rgba(255, 215, 0, 0.5)"
                           Stroke="#ffd700"
-                          Title="@T("Zero Net Home")"
+                          Title="@L("Zero Net Home")"
                           ValueProperty="ZeroNetHomeVisual">
             <TooltipTemplate Context="data">
                 <ChargingHoursTooltip QuarterlyInfo=@data />
@@ -198,7 +190,7 @@
                           CategoryProperty="Time"
                           Fill="rgba(76, 175, 80, 0.45)"
                           Stroke="#4caf50"
-                          Title="@T("Hold reserve")"
+                          Title="@L("Hold reserve")"
                           ValueProperty="HoldReserveVisual">
             <TooltipTemplate Context="data">
                 <ChargingHoursTooltip QuarterlyInfo=@data />
@@ -216,7 +208,7 @@
                           Fill="rgba(255, 0, 0, 0.45)"
                           Stroke="red"
                           StrokeWidth="1.5"
-                          Title="@T("Throttle loss charge (kW)")"
+                          Title="@L("Throttle loss charge (kW)")"
                           ValueProperty="UnthrottledChargePowerVisual">
             <TooltipTemplate Context="data">
                 <ChargingHoursTooltip QuarterlyInfo=@data />
@@ -234,7 +226,7 @@
                           Fill="rgba(255, 0, 0, 0.45)"
                           Stroke="red"
                           StrokeWidth="1.5"
-                          Title="@T("Throttle loss discharge (kW)")"
+                          Title="@L("Throttle loss discharge (kW)")"
                           ValueProperty="UnthrottledDischargePowerVisual">
             <TooltipTemplate Context="data">
                 <ChargingHoursTooltip QuarterlyInfo=@data />
@@ -254,7 +246,7 @@
                           CategoryProperty="Time"
                           Fill="rgba(255, 102, 0, 0.5)"
                           Stroke="#ff6600"
-                          Title="@T("Planned charge (kW)")"
+                          Title="@L("Planned charge (kW)")"
                           ValueProperty="PlannedChargePowerVisual">
             <TooltipTemplate Context="data">
                 <ChargingHoursTooltip QuarterlyInfo=@data />
@@ -271,7 +263,7 @@
                           CategoryProperty="Time"
                           Fill="rgba(0, 204, 68, 0.5)"
                           Stroke="#00cc44"
-                          Title="@T("Planned discharge (kW)")"
+                          Title="@L("Planned discharge (kW)")"
                           ValueProperty="PlannedDischargePowerVisual">
             <TooltipTemplate Context="data">
                 <ChargingHoursTooltip QuarterlyInfo=@data />
@@ -290,7 +282,7 @@
                           CategoryProperty="Time"
                           Fill="rgba(127, 209, 255, 0.45)"
                           Stroke="#7fd1ff"
-                          Title="@T("⟨Charged⟩ charge (kW)")"
+                          Title="@L("⟨Charged⟩ charge (kW)")"
                           ValueProperty="ChargedChargePowerVisual">
             <TooltipTemplate Context="data">
                 <ChargingHoursTooltip QuarterlyInfo=@data />
@@ -307,7 +299,7 @@
                           CategoryProperty="Time"
                           Fill="rgba(127, 209, 255, 0.45)"
                           Stroke="#7fd1ff"
-                          Title="@T("⟨Charged⟩ discharge (kW)")"
+                          Title="@L("⟨Charged⟩ discharge (kW)")"
                           ValueProperty="ChargedDischargePowerVisual">
             <TooltipTemplate Context="data">
                 <ChargingHoursTooltip QuarterlyInfo=@data />
@@ -327,7 +319,7 @@
                           Stroke="#7fd1ff"
                           StrokeWidth="2"
                           LineType="LineType.Dashed"
-                          Title="@T("⟨Charged⟩ charge (kW)")"
+                          Title="@L("⟨Charged⟩ charge (kW)")"
                           ValueProperty="ChargedChargePowerVisual">
             <TooltipTemplate Context="data">
                 <ChargingHoursTooltip QuarterlyInfo=@data />
@@ -345,7 +337,7 @@
                           Stroke="#7fd1ff"
                           StrokeWidth="2"
                           LineType="LineType.Dotted"
-                          Title="@T("⟨Charged⟩ discharge (kW)")"
+                          Title="@L("⟨Charged⟩ discharge (kW)")"
                           ValueProperty="ChargedDischargePowerVisual">
             <TooltipTemplate Context="data">
                 <ChargingHoursTooltip QuarterlyInfo=@data />
@@ -364,7 +356,7 @@
                           Stroke="#ff6600"
                           StrokeWidth="1"
                           LineType="LineType.Dashed"
-                          Title="@T("⟨SessyWeb⟩ charge (kW)")"
+                          Title="@L("⟨SessyWeb⟩ charge (kW)")"
                           ValueProperty="PlannedChargePowerVisual">
             <TooltipTemplate Context="data">
                 <ChargingHoursTooltip QuarterlyInfo=@data />
@@ -382,7 +374,7 @@
                           Stroke="#00cc44"
                           StrokeWidth="1"
                           LineType="LineType.Dashed"
-                          Title="@T("⟨SessyWeb⟩ discharge (kW)")"
+                          Title="@L("⟨SessyWeb⟩ discharge (kW)")"
                           ValueProperty="PlannedDischargePowerVisual">
             <TooltipTemplate Context="data">
                 <ChargingHoursTooltip QuarterlyInfo=@data />
@@ -401,7 +393,7 @@
                           CategoryProperty="Time"
                           Fill="rgba(255, 102, 0, 0.5)"
                           Stroke="#ff6600"
-                          Title="@T("Charge power actual (kW)")"
+                          Title="@L("Charge power actual (kW)")"
                           ValueProperty="ChargePowerVisual">
             <TooltipTemplate Context="data">
                 <ChargingHoursTooltip QuarterlyInfo=@data />
@@ -419,7 +411,7 @@
                           CategoryProperty="Time"
                           Fill="rgba(0, 204, 68, 0.5)"
                           Stroke="#00cc44"
-                          Title="@T("Discharge power actual (kW)")"
+                          Title="@L("Discharge power actual (kW)")"
                           ValueProperty="DischargePowerVisual">
             <TooltipTemplate Context="data">
                 <ChargingHoursTooltip QuarterlyInfo=@data />
@@ -434,7 +426,7 @@
                           Smooth="true"
                           CategoryProperty="Time"
                           Stroke="#324ab2"
-                          Title="@T("Smoothed buying price (€/kWh)")"
+                          Title="@L("Smoothed buying price (€/kWh)")"
                           LineType="LineType.Solid"
                           ValueProperty="SmoothedBuyingPrice">
             <TooltipTemplate Context="data">
@@ -450,7 +442,7 @@
                           Smooth="true"
                           CategoryProperty="Time"
                           Stroke="#00aae4"
-                          Title="@T("Smoothed selling price (€/kWh)")"
+                          Title="@L("Smoothed selling price (€/kWh)")"
                           LineType="LineType.Solid"
                           ValueProperty="SmoothedSellingPrice">
             <TooltipTemplate Context="data">
@@ -474,7 +466,7 @@
                           CategoryProperty="Time"
                           Stroke="@(ShowOurShadow ? "#7fd1ff" : "red")"
                           LineType="@(ShowOurShadow ? LineType.Dotted : LineType.Solid)"
-                          Title="@T("⟨SessyWeb⟩ charge remaining (kWh)")"
+                          Title="@L("⟨SessyWeb⟩ charge remaining (kWh)")"
                           ValueProperty="ChargeLeftVisual">
             <TooltipTemplate Context="data">
                 <ChargingHoursTooltip QuarterlyInfo=@data />
@@ -491,7 +483,7 @@
                           CategoryProperty="Time"
                           Stroke="@(ChargedHasTheAreas ? "red" : "#7fd1ff")"
                           LineType="@(ChargedHasTheAreas ? LineType.Solid : LineType.Dotted)"
-                          Title="@T("⟨Charged⟩ charge remaining (kWh)")"
+                          Title="@L("⟨Charged⟩ charge remaining (kWh)")"
                           ValueProperty="ChargedChargeLeftVisual">
             <TooltipTemplate Context="data">
                 <ChargingHoursTooltip QuarterlyInfo=@data />
@@ -506,7 +498,7 @@
                           Smooth="true"
                           CategoryProperty="Time"
                           Stroke="gold"
-                          Title="@T("Solar power (kWh/quarter)")"
+                          Title="@L("Solar power (kWh/quarter)")"
                           LineType="LineType.Solid"
                           ValueProperty="SmoothedSolarPowerVisual">
             <TooltipTemplate Context="data">
@@ -523,7 +515,7 @@
                           Smooth="true"
                           CategoryProperty="Time"
                           Stroke="#b06500"
-                          Title="@T("Charge needed (kWh)")"
+                          Title="@L("Charge needed (kWh)")"
                           LineType="LineType.Solid"
                           ValueProperty="ChargeNeededVisual">
             <TooltipTemplate Context="data">
@@ -539,7 +531,7 @@
                           Smooth="true"
                           CategoryProperty="Time"
                           Stroke="#9575cd"
-                          Title="@T("Est. consumption (W)")"
+                          Title="@L("Est. consumption (W)")"
                           LineType="LineType.Solid"
                           ValueProperty="SmoothedConsumptionVisual">
             <TooltipTemplate Context="data">
@@ -555,7 +547,7 @@
                           Smooth="true"
                           CategoryProperty="Time"
                           Stroke="#90a4ae"
-                          Title="@T("Delta lowest price (€/kWh)")"
+                          Title="@L("Delta lowest price (€/kWh)")"
                           LineType="LineType.Solid"
                           ValueProperty="DeltaLowestPrice">
             <TooltipTemplate Context="data">
@@ -567,19 +559,25 @@
             </ChildContent>
         </RadzenLineSeries>
 
-        @* Vertical "now" line — single full-height bar at the current quarter. *@
+        @* Vertical "now" line from just below zero to the top; the label sits at its lower end. *@
         @if (ShowAll && NowQuarter != null)
         {
-            <RadzenColumnSeries Data="@(new[] { NowQuarter })"
-                                CategoryProperty="Time"
-                                ValueProperty="NowLineHeight"
-                                Fill="rgba(255,255,255,0.3)"
-                                Stroke="white"
-                                StrokeWidth="1">
+            var nowBottom = new { NowQuarter.Time, Value = ChartMin * 0.1 };
+            <RadzenLineSeries Data="@(new[] { nowBottom, new { NowQuarter.Time, Value = ChartMax } })"
+                              CategoryProperty="Time"
+                              ValueProperty="Value"
+                              Stroke="white"
+                              StrokeWidth="1">
                 <ChildContent>
+                    <RadzenMarkers Visible="false" />
                     <RadzenSeriesDataLabels Visible="false" />
+                    <RadzenSeriesAnnotation Data="@nowBottom"
+                                            Text="@T("← now")"
+                                            OffsetX="50"
+                                            OffsetY="0"
+                                            Fill="white" />
                 </ChildContent>
-            </RadzenColumnSeries>
+            </RadzenLineSeries>
         }
 
         <RadzenCategoryAxis Padding="40" Formatter="@Formatters.FormatAsDayHour" TickDistance="152">

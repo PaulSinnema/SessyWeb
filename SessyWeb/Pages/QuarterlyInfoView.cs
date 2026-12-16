@@ -185,9 +185,6 @@ namespace SessyWeb.Pages
 
         public bool HasChargedPlan => ChargedChargePowerW > 0.0 || ChargedDischargePowerW > 0.0;
 
-        // ── Now line (mutable — set by chart component) ───────────────────────
-        public double NowLineHeight { get; set; } = 0.0;
-
         /// <summary>Why this quarter is planned the way it is. Filled by the page after the list is built.</summary>
         public QuarterWhy? Why { get; set; }
 

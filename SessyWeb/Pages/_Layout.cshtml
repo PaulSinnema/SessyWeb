@@ -70,6 +70,22 @@
 
 <script src="_content/Radzen.Blazor/Radzen.Blazor.js?v=@(typeof(Radzen.Colors).Assembly.GetName().Version)"></script>
 <script>
+    // Legend hints: Radzen has no legend tooltip, so each item gets a title from its container's data-legend-hints map.
+    (function () {
+        function apply() {
+            document.querySelectorAll('[data-legend-hints]').forEach(function (box) {
+                var hints;
+                try { hints = JSON.parse(box.getAttribute('data-legend-hints')); } catch (e) { return; }
+                box.querySelectorAll('.rz-legend-item').forEach(function (item) {
+                    var hint = hints[item.textContent.trim()];
+                    if (hint && item.title !== hint) item.title = hint;
+                });
+            });
+        }
+        new MutationObserver(apply).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-legend-hints'] });
+    })();
+</script>
+<script>
     // Helpers for the container-log viewer on the Settings page.
     window.sessyLog = {
         scrollToBottom: function (el) { if (el) { el.scrollTop = el.scrollHeight; } },

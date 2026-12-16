@@ -1088,4 +1088,73 @@
   <data name="Price per month" xml:space="preserve">
     <value>Prijs per maand</value>
   </data>
+  <data name="Buy €/kWh" xml:space="preserve">
+    <value>Inkoop €/kWh</value>
+  </data>
+  <data name="Sell €/kWh" xml:space="preserve">
+    <value>Verkoop €/kWh</value>
+  </data>
+  <data name="Cost basis €/kWh" xml:space="preserve">
+    <value>Kostprijs €/kWh</value>
+  </data>
+  <data name="Revenue €" xml:space="preserve">
+    <value>Opbrengst €</value>
+  </data>
+  <data name="ZNH" xml:space="preserve">
+    <value>NOM</value>
+  </data>
+  <data name="Throttle charge kW" xml:space="preserve">
+    <value>Begrenzing laden kW</value>
+  </data>
+  <data name="Throttle disch. kW" xml:space="preserve">
+    <value>Begrenzing ontl. kW</value>
+  </data>
+  <data name="Charge kW" xml:space="preserve">
+    <value>Laden kW</value>
+  </data>
+  <data name="Discharge kW" xml:space="preserve">
+    <value>Ontladen kW</value>
+  </data>
+  <data name="Charged charge kW" xml:space="preserve">
+    <value>Charged laden kW</value>
+  </data>
+  <data name="Charged disch. kW" xml:space="preserve">
+    <value>Charged ontl. kW</value>
+  </data>
+  <data name="SessyWeb charge kW" xml:space="preserve">
+    <value>SessyWeb laden kW</value>
+  </data>
+  <data name="SessyWeb disch. kW" xml:space="preserve">
+    <value>SessyWeb ontl. kW</value>
+  </data>
+  <data name="Actual charge kW" xml:space="preserve">
+    <value>Werkelijk laden kW</value>
+  </data>
+  <data name="Actual disch. kW" xml:space="preserve">
+    <value>Werkelijk ontl. kW</value>
+  </data>
+  <data name="Buy avg €/kWh" xml:space="preserve">
+    <value>Inkoop gem. €/kWh</value>
+  </data>
+  <data name="Sell avg €/kWh" xml:space="preserve">
+    <value>Verkoop gem. €/kWh</value>
+  </data>
+  <data name="SoC kWh" xml:space="preserve">
+    <value>SoC kWh</value>
+  </data>
+  <data name="Charged SoC kWh" xml:space="preserve">
+    <value>Charged SoC kWh</value>
+  </data>
+  <data name="Solar kWh" xml:space="preserve">
+    <value>Zon kWh</value>
+  </data>
+  <data name="Needed kWh" xml:space="preserve">
+    <value>Nodig kWh</value>
+  </data>
+  <data name="Use W" xml:space="preserve">
+    <value>Verbruik W</value>
+  </data>
+  <data name="Δ lowest €/kWh" xml:space="preserve">
+    <value>Δ laagste €/kWh</value>
+  </data>
 </root>

@@ -11,6 +11,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Entries
 **Added**, **Changed**, **Fixed** and **Removed**. Versions before v1.0.78 are documented in
 `CLAUDE.md` and the git history.
 
+## [v1.0.237] — 2026-12-16
+
+### Changed
+- **Charging hours: legend on the right with short names.** Hovering a legend item shows the full name.
+
+## [v1.0.236] — 2026-12-16
+
+### Changed
+- **Charging hours: the "now" line under *Show all* runs a little below the zero line, with its "← now" label at the lower end** instead of above the buying price.
+
 ## [v1.0.235] — 2026-12-16
 
 ### Changed
