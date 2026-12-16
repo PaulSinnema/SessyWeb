@@ -230,7 +230,6 @@ a, .btn-link {
     --sessy-reserve: #b06500;
     --sessy-throttle: #e53935;
     --sessy-charged: #7fd1ff;
-    --sessy-plan-history: #ff33cc;
 
     /* Modes */
     --sessy-znh: #ffd700;
@@ -281,7 +280,6 @@ a, .btn-link {
     --sessy-reserve-line: color-mix(in srgb, var(--sessy-reserve) 70%, var(--sessy-mix-base));
     --sessy-throttle-line: color-mix(in srgb, var(--sessy-throttle) 70%, var(--sessy-mix-base));
     --sessy-charged-line: color-mix(in srgb, var(--sessy-charged) 70%, var(--sessy-mix-base));
-    --sessy-plan-history-line: color-mix(in srgb, var(--sessy-plan-history) 70%, var(--sessy-mix-base));
     --sessy-znh-line: color-mix(in srgb, var(--sessy-znh) 70%, var(--sessy-mix-base));
     --sessy-hold-reserve-line: color-mix(in srgb, var(--sessy-hold-reserve) 70%, var(--sessy-mix-base));
     --sessy-solar-line: color-mix(in srgb, var(--sessy-solar) 70%, var(--sessy-mix-base));

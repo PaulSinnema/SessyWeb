@@ -567,21 +567,6 @@
             </ChildContent>
         </RadzenLineSeries>
 
-        <RadzenLineSeries Visible="@ShowPlanHistory"
-                          Data="@PlanPoints"
-                          Smooth="true"
-                          CategoryProperty="Time"
-                          Stroke="#ff33cc"
-                          StrokeWidth="3.5"
-                          LineType="LineType.Solid"
-                          Title="@T("Plan history (kW)")"
-                          ValueProperty="PlanPowerVisual">
-            <ChildContent>
-                <RadzenMarkers Visible="false" />
-                <RadzenSeriesDataLabels Visible="false" />
-            </ChildContent>
-        </RadzenLineSeries>
-
         @* Vertical "now" line — single full-height bar at the current quarter. *@
         @if (ShowAll && NowQuarter != null)
         {

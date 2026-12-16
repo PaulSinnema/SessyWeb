@@ -11,6 +11,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Entries
 **Added**, **Changed**, **Fixed** and **Removed**. Versions before v1.0.78 are documented in
 `CLAUDE.md` and the git history.
 
+## [v1.0.234] — 2026-12-16
+
+### Removed
+- **Charging hours: the plan-history overlay.** The plan picker next to *Show all* and its pink line are gone: the newest plan duplicated the chart, older ones barely differed, and the line stretched the chart over empty days. Stored plans stay in the database.
+
 ## [v1.0.233] — 2026-12-15
 
 ### Added

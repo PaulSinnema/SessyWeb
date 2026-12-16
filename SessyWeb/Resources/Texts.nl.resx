@@ -265,7 +265,6 @@
   <data name="Provider has control" xml:space="preserve"><value>Leverancier heeft de regie</value></data>
   <data name="Show all" xml:space="preserve"><value>Alles tonen</value></data>
   <data name="Show all data of today" xml:space="preserve"><value>Alle data van vandaag tonen</value></data>
-  <data name="Select a plan" xml:space="preserve"><value>Kies een plan</value></data>
   <data name="Batteries" xml:space="preserve"><value>Batterijen</value></data>
   <data name="Storage" xml:space="preserve"><value>Opslag</value></data>
   <data name="Statuses" xml:space="preserve"><value>Statussen</value></data>
@@ -577,7 +576,6 @@
   <data name="Charge needed (kWh)" xml:space="preserve"><value>Benodigde lading (kWh)</value></data>
   <data name="Est. consumption (W)" xml:space="preserve"><value>Gesch. verbruik (W)</value></data>
   <data name="Delta lowest price (€/kWh)" xml:space="preserve"><value>Verschil met laagste prijs (€/kWh)</value></data>
-  <data name="Plan history (kW)" xml:space="preserve"><value>Planhistorie (kW)</value></data>
   <data name="Energy Flows" xml:space="preserve"><value>Energiestromen</value></data>
   <data name="starts at the configured &#x27;Statistics from date&#x27;" xml:space="preserve"><value>begint bij de ingestelde 'Statistieken vanaf datum'</value></data>
   <data name="Total consumption" xml:space="preserve"><value>Totaal verbruik</value></data>
@@ -888,7 +886,6 @@
   <data name="Power the battery could not take or give because of throttling" xml:space="preserve"><value>Vermogen dat de batterij door begrenzing niet kon opnemen of afgeven</value></data>
   <data name="⟨Charged⟩" xml:space="preserve"><value>⟨Charged⟩</value></data>
   <data name="What the batteries plan for themselves (Charged)" xml:space="preserve"><value>Wat de batterijen zelf plannen (Charged)</value></data>
-  <data name="Earlier plans for the same quarters" xml:space="preserve"><value>Eerdere plannen voor dezelfde kwartieren</value></data>
   <data name="Planned SOC%, active planned mode and SOC deviation" xml:space="preserve"><value>Geplande SoC%, actieve geplande modus en SoC-afwijking</value></data>
   <data name="Live hardware strategy and actual power in watts" xml:space="preserve"><value>Actuele hardwarestrategie en werkelijk vermogen in watt</value></data>
   <data name="Current throttle % and last inverter setpoint (W)" xml:space="preserve"><value>Huidige begrenzing % en laatste setpoint omvormer (W)</value></data>

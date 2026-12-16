@@ -100,19 +100,6 @@ namespace SessyData.Services
             }).ConfigureAwait(false);
         }
 
-        /// <summary>
-        /// Loads every quarter of one specific historical plan, ordered by time.
-        /// Used to overlay a past plan on the chart for comparison against what actually happened.
-        /// </summary>
-        public async Task<List<PlannedAction>> GetPlanAsync(Guid planId)
-        {
-            return await GetList(async set =>
-                await Task.FromResult(
-                    set.Where(p => p.PlanId == planId)
-                       .OrderBy(p => p.Time)
-                       .ToList()));
-        }
-
         /// <summary>Removes all saved plan entries.</summary>
         public async Task ClearPlanAsync()
         {
