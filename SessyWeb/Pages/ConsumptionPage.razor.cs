@@ -45,8 +45,7 @@ namespace SessyWeb.Pages
 
         private string GraphStyle { get; set; } = "width: 100%; height: 60vh";
 
-        // The chart gets a fixed pixel width per period; the card grows with it instead of clipping.
-        private const string CardStyle = "width: fit-content; min-width: 100%;";
+        private const string CardStyle = "width: 100%;";
 
         private int TickDistance { get; set; }
 
@@ -176,73 +175,14 @@ namespace SessyWeb.Pages
             });
         }
 
-        /// <summary>
-        /// Change the width of the chart depending on the number of quarterlyInfo objects.
-        /// </summary>
+        /// <summary>Full-width chart at the screen height; zoom and pan replace the old per-period pixel widths.</summary>
         private void ChangeChartStyle(int height)
         {
-            if (DateSelectionChosen != null)
-            {// 25 pixels per data row
-                int? width = 1000; // null = fill the card
+            if (DateSelectionChosen == null) return;
 
-                switch (DateSelectionChosen!.PeriodChosen)
-                {
-                    case PeriodsEnums.Day:
-                        width = 96 * 35;
-                        break;
+            GraphStyle = $"min-height: {height}px; width: 100%; visibility: initial;";
 
-                    case PeriodsEnums.Week:
-                        width = null;
-                        break;
-
-                    case PeriodsEnums.Month:
-                        // Fixed bar width based on days in month, not days loaded yet, so a partial month doesn't look squeezed.
-                        var dateChoosen = DateSelectionChosen.DateChosen?.Date ?? _timeZoneService!.Now.Date;
-                        width = DateTime.DaysInMonth(dateChoosen.Year, dateChoosen.Month) * 60;
-                        break;
-
-                    case PeriodsEnums.Year:
-                        width = null;
-                        break;
-
-                    case PeriodsEnums.All:
-                        width = null;
-                        break;
-
-                    case PeriodsEnums.Custom:
-                        switch (DateSelectionChosen.DurationChosen)
-                        {
-                            case DurationEnums.Last7Days:
-                                width = ConsumptionCustomData.Count * 280;
-                                break;
-                            case DurationEnums.Last30Days:
-                                width = ConsumptionCustomData.Count * 70;
-                                break;
-                            case DurationEnums.Last90Days:
-                                width = ConsumptionCustomData.Count * 560;
-                                break;
-                            case DurationEnums.Last180Days:
-                                width = ConsumptionCustomData.Count * 280;
-                                break;
-                            case DurationEnums.Last365Days:
-                                width = ConsumptionCustomData.Count * 180;
-                                break;
-                            default:
-                                break;
-                        }
-
-                        break;
-
-                    default:
-                        throw new InvalidOperationException($"Invalid period: {DateSelectionChosen!.PeriodChosen}");
-                }
-
-                var widthCss = width.HasValue ? $"{width}px" : "100%";
-
-                GraphStyle = $"min-height: {height}px; width: {widthCss}; visibility: initial;";
-
-                StateHasChanged();
-            }
+            StateHasChanged();
         }
 
         public async Task DateSelectionChanged(DateArgs dateArgs)

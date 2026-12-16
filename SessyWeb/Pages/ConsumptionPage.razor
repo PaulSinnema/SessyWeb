@@ -57,7 +57,7 @@
                     <RadzenCard Style="@CardStyle">
                         <RadzenLabel Text="@T("Consumption")" Component="RadzenDropDownBindValue" class="h4 m-2" />
 
-                        <RadzenChart Style="@GraphStyle" @ref=ConsumptionDayChart>
+                        <RadzenChart AllowZoom="true" AllowPan="true" Style="@GraphStyle" @ref=ConsumptionDayChart>
                             <RadzenChartTooltipOptions Shared="true" />
                             <RadzenLegend Position="LegendPosition.Bottom" Visible="true" />
 
@@ -179,7 +179,7 @@
                 else if (DateSelectionChosen!.PeriodChosen == PeriodsEnums.Week)
                 {
                     <RadzenCard Style="@CardStyle">
-                        <RadzenChart Style="@GraphStyle" @ref=ConsumptionWeekChart>
+                        <RadzenChart AllowZoom="true" AllowPan="true" Style="@GraphStyle" @ref=ConsumptionWeekChart>
                             <RadzenChartTooltipOptions Shared="true" />
                             <RadzenLegend Position="LegendPosition.Bottom" Visible="true" />
 
@@ -262,7 +262,7 @@
                 else if (DateSelectionChosen!.PeriodChosen == PeriodsEnums.Month)
                 {
                     <RadzenCard Style="@CardStyle">
-                        <RadzenChart Style="@GraphStyle" @ref=ConsumptionMonthChart>
+                        <RadzenChart AllowZoom="true" AllowPan="true" Style="@GraphStyle" @ref=ConsumptionMonthChart>
                             <RadzenChartTooltipOptions Shared="true" />
                             <RadzenLegend Position="LegendPosition.Bottom" Visible="true" />
 
@@ -346,7 +346,7 @@
                 else if (DateSelectionChosen!.PeriodChosen == PeriodsEnums.Year)
                 {
                     <RadzenCard Style="@CardStyle">
-                        <RadzenChart Style="@GraphStyle" @ref=ConsumptionYearChart>
+                        <RadzenChart AllowZoom="true" AllowPan="true" Style="@GraphStyle" @ref=ConsumptionYearChart>
                             <RadzenChartTooltipOptions Shared="true" />
                             <RadzenLegend Position="LegendPosition.Bottom" Visible="true" />
 
@@ -430,7 +430,7 @@
                 else if(DateSelectionChosen!.PeriodChosen == PeriodsEnums.All)
                 {
                     <RadzenCard Style="@CardStyle">
-                        <RadzenChart Style="@GraphStyle" @ref=ConsumptionAllChart>
+                        <RadzenChart AllowZoom="true" AllowPan="true" Style="@GraphStyle" @ref=ConsumptionAllChart>
                             <RadzenChartTooltipOptions Shared="true" />
                             <RadzenLegend Position="LegendPosition.Bottom" Visible="true" />
 
@@ -513,7 +513,7 @@
                 else if (DateSelectionChosen!.PeriodChosen == PeriodsEnums.Custom)
                 {
                     <RadzenCard Style="@CardStyle">
-                        <RadzenChart Style="@GraphStyle" @ref=ConsumptionCustomChart>
+                        <RadzenChart AllowZoom="true" AllowPan="true" Style="@GraphStyle" @ref=ConsumptionCustomChart>
                             <RadzenChartTooltipOptions Shared="true" />
                             <RadzenLegend Position="LegendPosition.Bottom" Visible="true" />
 

@@ -11,6 +11,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Entries
 **Added**, **Changed**, **Fixed** and **Removed**. Versions before v1.0.78 are documented in
 `CLAUDE.md` and the git history.
 
+## [v1.0.235] — 2026-12-16
+
+### Changed
+- **All charts: zoom and pan.** Mouse wheel (or pinch) zooms, the scrollbar below the chart pans; the axes stay in view. Charts that used to be wider than the screen (Consumption, Charging hours, Plan vs actual) now fit the screen. The horizontal bar charts (consumption variance differences, component lifetimes) are left as they were.
+
 ## [v1.0.234] — 2026-12-16
 
 ### Removed

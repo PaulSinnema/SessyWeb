@@ -78,7 +78,7 @@
 </div>
 
 <div class="now-chart" style="width: 100%; overflow: auto;">
-    <RadzenChart Style=@GraphStyle @ref=@QuarterlyHourChart AllowSeriesHover="false">
+    <RadzenChart AllowZoom="true" AllowPan="true" Style=@GraphStyle @ref=@QuarterlyHourChart AllowSeriesHover="false">
         <RadzenLegend Position="@((ScreenInfo?.IsMobile ?? false) ? LegendPosition.Right : LegendPosition.Top)" Visible="true" />
         <RadzenChartTooltipOptions Shared="false" Visible="true" />
 

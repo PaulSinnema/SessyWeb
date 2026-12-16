@@ -30,7 +30,7 @@
         </RadzenStack>
 
         <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">@ChartTitle</RadzenText>
-        <RadzenChart Style="width: 100%; height: 40vh; min-height: 340px;">
+        <RadzenChart AllowZoom="true" AllowPan="true" Style="width: 100%; height: 40vh; min-height: 340px;">
             <RadzenChartTooltipOptions Shared="true" />
             <RadzenLegend Position="LegendPosition.Bottom" Visible="true" />
 
@@ -54,7 +54,7 @@
         @if (_hours.Count > 0)
         {
             <RadzenText TextStyle="TextStyle.H6" class="rz-mb-0">@T("Average price per hour of the day")</RadzenText>
-            <RadzenChart Style="width: 100%; height: 30vh; min-height: 260px;">
+            <RadzenChart AllowZoom="true" AllowPan="true" Style="width: 100%; height: 30vh; min-height: 260px;">
                 <RadzenChartTooltipOptions Shared="true" />
                 <RadzenLegend Visible="false" />
                 <RadzenColumnSeries Data="@_hours" Title="@T("Average")" CategoryProperty="Hour" ValueProperty="Average"

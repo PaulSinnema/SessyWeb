@@ -83,7 +83,7 @@
             </table>
         </div>
 
-        <RadzenChart Style="height: 260px; width: 100%;" class="rz-mt-2">
+        <RadzenChart AllowZoom="true" AllowPan="true" Style="height: 260px; width: 100%;" class="rz-mt-2">
             <RadzenColumnSeries Data="@_chargePoints"
                                 CategoryProperty="@nameof(ChartPoint.Band)"
                                 ValueProperty="@nameof(ChartPoint.Pct)"

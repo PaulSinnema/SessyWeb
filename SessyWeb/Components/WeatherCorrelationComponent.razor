@@ -17,7 +17,7 @@
                     <RadzenText TextStyle="TextStyle.Subtitle1">@panel.Title <InfoTipComponent Text="@panel.Info" /></RadzenText>
                     <RadzenText TextStyle="TextStyle.Caption">@FitText(panel)</RadzenText>
 
-                    <RadzenChart Style="width: 100%; height: 55vh; min-height: 420px;">
+                    <RadzenChart AllowZoom="true" AllowPan="true" Style="width: 100%; height: 55vh; min-height: 420px;">
                         <RadzenLegend Position="LegendPosition.Bottom" Visible="true" />
 
                         @foreach (var season in panel.Seasons)

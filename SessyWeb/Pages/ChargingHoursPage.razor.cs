@@ -645,22 +645,13 @@ namespace SessyWeb.Pages
 
         public DateArgs? DateSelectionChosen { get; private set; }
 
-        /// <summary>
-        /// Change the width of the chart depending on the number of quarterlyInfo objects.
-        /// </summary>
+        /// <summary>Full-width chart at the screen height; zoom and pan replace the old per-quarter pixel width.</summary>
         private void ChangeChartStyle(int height)
         {
             // Prevent invalid/negative heights during first render
             if (height < 250) height = 250;
 
-            // ~13 px per bar; 4 column bars per quarter (buy, sell, cost basis, revenue).
-            var width = (QuarterlyInfos?.Count ?? 0) * 4 * 13;
-
-            // Clamp the width so Radzen doesn't explode on very large datasets
-            if (width < 600) width = 600;
-            if (width > 10000) width = 10000;
-
-            GraphStyle = $"min-height: {height}px; width: {width}px; visibility: initial;";
+            GraphStyle = $"min-height: {height}px; width: 100%; visibility: initial;";
         }
 
         private bool _isDisposed = false;

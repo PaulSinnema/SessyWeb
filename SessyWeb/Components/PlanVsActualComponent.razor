@@ -37,7 +37,7 @@
     @if (_filtered.Any())
     {
         <div style="width: 100%; overflow-x: auto;">
-            <RadzenChart Style="@($"height: 280px; width: {Math.Max(800, _filtered.Count * 12)}px")"
+            <RadzenChart AllowZoom="true" AllowPan="true" Style="height: 280px; width: 100%;"
                          MarginTop="30" MarginLeft="60" MarginRight="20">
 
                 <RadzenLineSeries Data="@_filtered.Where(p => p.PlannedSocPct >= 0)"

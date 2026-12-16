@@ -20,7 +20,7 @@
     <EmptyContent>@(T("No battery configured."))</EmptyContent>
     <ChildContent>
         <div style="width: 100%; overflow-x: auto;">
-            <RadzenChart Style="height: 320px; min-width: 600px; width: 100%;"
+            <RadzenChart AllowZoom="true" AllowPan="true" Style="height: 320px; min-width: 600px; width: 100%;"
                          MarginTop="20" MarginLeft="70" MarginRight="40" MarginBottom="60">
                 <RadzenLineSeries Data="@_points"
                                   CategoryProperty="@nameof(PowerPoint.SocPct)"

@@ -43,7 +43,7 @@
 
         <RadzenText TextStyle="TextStyle.Subtitle1" class="rz-mt-3">@T("Energy and round-trip efficiency per month") <InfoTipComponent Text="@EnergyInfo" /></RadzenText>
 
-        <RadzenChart Style="width: 100%; height: 45vh; min-height: 360px;">
+        <RadzenChart AllowZoom="true" AllowPan="true" Style="width: 100%; height: 45vh; min-height: 360px;">
             <RadzenChartTooltipOptions Shared="true" />
             <RadzenLegend Position="LegendPosition.Bottom" Visible="true" />
 
@@ -106,7 +106,7 @@
                             {
                                 <RadzenText TextStyle="TextStyle.Subtitle1" class="rz-mt-3">@T("Measured capacity per month") <InfoTipComponent Text="@CapacityInfo" /></RadzenText>
 
-                                <RadzenChart Style="width: 100%; height: 260px;">
+                                <RadzenChart AllowZoom="true" AllowPan="true" Style="width: 100%; height: 260px;">
                                     <RadzenChartTooltipOptions Shared="true" />
                                     <RadzenLegend Visible="false" />
                                     <RadzenLineSeries Data="@health.Months"

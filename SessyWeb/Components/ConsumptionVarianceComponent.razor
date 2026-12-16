@@ -13,7 +13,7 @@
         <RadzenText TextStyle="TextStyle.H6">@T("Measured vs expected per month") <InfoTipComponent Text="@FitInfo" /></RadzenText>
         <RadzenText TextStyle="TextStyle.Caption">@ModelText()</RadzenText>
 
-        <RadzenChart @key="Fit" Style="width: 100%; height: 55vh; min-height: 420px;">
+        <RadzenChart AllowZoom="true" AllowPan="true" @key="Fit" Style="width: 100%; height: 55vh; min-height: 420px;">
             <RadzenChartTooltipOptions Shared="true" />
             <RadzenLegend Position="LegendPosition.Bottom" Visible="true" />
 
@@ -57,7 +57,7 @@
         <RadzenText TextStyle="TextStyle.H6">@PeriodText <InfoTipComponent Text="@HowToRead" /></RadzenText>
         <RadzenText TextStyle="TextStyle.Caption">@ComparedText()</RadzenText>
 
-        <RadzenChart @key="Result" Style="width: 100%; max-width: 900px; height: 340px;">
+        <RadzenChart AllowZoom="true" AllowPan="true" @key="Result" Style="width: 100%; max-width: 900px; height: 340px;">
             <RadzenChartTooltipOptions Shared="false" />
             <RadzenLegend Visible="false" />
 

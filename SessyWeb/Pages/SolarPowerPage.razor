@@ -55,7 +55,7 @@ else
         @if (DateSelectionChosen!.PeriodChosen == PeriodsEnums.Day)
         {
             <RadzenCard>
-                <RadzenChart Style="@GraphStyle" @ref=SolarPowerChart>
+                <RadzenChart AllowZoom="true" AllowPan="true" Style="@GraphStyle" @ref=SolarPowerChart>
                     <RadzenLegend Position="LegendPosition.Top" Visible="true" />
                     @foreach (var provider in SolarDayData)
                     {
@@ -89,7 +89,7 @@ else
         else if (DateSelectionChosen!.PeriodChosen == PeriodsEnums.Week)
         {
             <RadzenCard>
-                <RadzenChart Style="@GraphStyle" @ref=SolarPowerChart>
+                <RadzenChart AllowZoom="true" AllowPan="true" Style="@GraphStyle" @ref=SolarPowerChart>
                     <RadzenLegend Position="LegendPosition.Top" Visible="true" />
                     @foreach (var provider in SolarWeekData)
                     {
@@ -122,7 +122,7 @@ else
         else if (DateSelectionChosen!.PeriodChosen == PeriodsEnums.Month)
         {
             <RadzenCard>
-                <RadzenChart Style="@GraphStyle" @ref=SolarPowerChart>
+                <RadzenChart AllowZoom="true" AllowPan="true" Style="@GraphStyle" @ref=SolarPowerChart>
                     <RadzenLegend Position="LegendPosition.Top" Visible="true" />
                     @foreach (var provider in SolarMonthData)
                     {
@@ -155,7 +155,7 @@ else
         else if (DateSelectionChosen!.PeriodChosen == PeriodsEnums.Year)
         {
             <RadzenCard>
-                <RadzenChart Style="@GraphStyle" @ref=SolarPowerChart>
+                <RadzenChart AllowZoom="true" AllowPan="true" Style="@GraphStyle" @ref=SolarPowerChart>
                     <RadzenLegend Position="LegendPosition.Top" Visible="true" />
                     @foreach (var provider in SolarYearData)
                     {
@@ -188,7 +188,7 @@ else
         else if(DateSelectionChosen!.PeriodChosen == PeriodsEnums.All)
         {
             <RadzenCard>
-                <RadzenChart Style="@GraphStyle" @ref=SolarPowerChart>
+                <RadzenChart AllowZoom="true" AllowPan="true" Style="@GraphStyle" @ref=SolarPowerChart>
                     <RadzenLegend Position="LegendPosition.Top" Visible="true" />
                     @foreach (var provider in SolarAllData)
                     {
