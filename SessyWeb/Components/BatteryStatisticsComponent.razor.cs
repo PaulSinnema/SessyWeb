@@ -15,7 +15,9 @@ namespace SessyWeb.Components
         private string HowToRead => T("How hard the batteries work and how much energy they lose. A full cycle is charging and discharging the " +
             "whole capacity once; two half discharges count as one cycle. Only quarters marked as reliable are counted.");
 
-        private string EnergyInfo => T("Bars: energy that went into the batteries and came out, per month. Line: round-trip efficiency, the share " +
+        private string EnergyInfo => T("Above zero: energy that went into the batteries, bought from the grid or from your own solar surplus. " +
+            "Below zero: energy that came out, used in the house or sold to the grid, per month. What crossed the " +
+            "meter in the same quarter counts as grid; without meter readings the split is unknown. Line: round-trip efficiency, the share " +
             "of the energy put in that came out again, corrected for what was still stored at the start and end of the " +
             "month. Months with less than 20 kWh charged show no efficiency: too little to measure.");
 
@@ -44,6 +46,11 @@ namespace SessyWeb.Components
         private bool _withEstimate = true;
         private BatteryStatisticsResult? _result;
         private CycleHistoryResult? _cycles;
+
+        private bool HasUnmetered => _result?.Months.Any(m => m.ChargedUnknownKWh >= 1.0 || m.DischargedUnknownKWh >= 1.0) ?? false;
+
+        // Below zero is only the direction; the amount itself is shown without a sign.
+        private static string AbsoluteKWh(object value) => Helpers.Formatters.FormatAsRoundedNumberWithZeroSuppression(Math.Abs(Convert.ToDouble(value)));
 
         // Months without a measurable efficiency are left out of the line.
         private List<BatteryMonth> EfficiencyMonths => _result?.Months.Where(m => m.RoundTripPercent.HasValue).ToList() ?? new();

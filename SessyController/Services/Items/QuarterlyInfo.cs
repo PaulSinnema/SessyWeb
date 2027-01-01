@@ -49,7 +49,8 @@ namespace SessyController.Services.Items
             double planSolarKWh,
             SettingsService settingsService,
             SolarInverterManager solarInverterManager,
-            TimeZoneService timeZoneService)
+            TimeZoneService timeZoneService,
+            EnergyPrice? prices = null)
         {
             _settingsService = settingsService;
             _solarInverterManager = solarInverterManager;
@@ -58,7 +59,8 @@ namespace SessyController.Services.Items
             Time = measurement.Time;
             BuyingPrice = measurement.BuyingPriceEur;
             SellingPrice = measurement.SellingPriceEur;
-            BatterySellingPrice = measurement.SellingPriceEur;
+            BatterySellingPrice = prices?.BatterySelling ?? measurement.SellingPriceEur;
+            StorageTaxRefund = prices?.StorageTaxRefund ?? 0.0;
             MarketPrice = 0.0;
             SmoothedBuyingPrice = measurement.BuyingPriceEur;
             SmoothedSellingPrice = measurement.SellingPriceEur;

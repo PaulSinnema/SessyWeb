@@ -523,17 +523,17 @@ namespace SessyTests.Services
             settingsServiceMock2.SetupGet(s => s.Current).Returns(new Settings { StatisticsFromDate = fromDate });
             var heatPumpConfig = Monitor(new HeatPumpConfig());
             var energyHistoryMock = new Mock<EnergyHistoryDataService>(MockBehavior.Loose, scopeFactoryMock.Object);
-            // Cumulative meter readings whose deltas give 150/150/100/100 Wh import per quarter.
-            // A seed reading 15 min before the first flow makes the first delta correct.
+            // Cumulative meter readings: 500 Wh import from StatisticsFromDate on.
+            // The 100 Wh before StatisticsFromDate must stay out of the total.
             energyHistoryMock
                 .Setup(s => s.GetList(It.IsAny<Func<IQueryable<EnergyHistory>, Task<List<EnergyHistory>>>>()))
                 .ReturnsAsync(new List<EnergyHistory>
                 {
                     new() { Time = fromDate.AddMinutes(-15),                          ConsumedTariff1 = 0 },
-                    new() { Time = fromDate,                                          ConsumedTariff1 = 150 },
-                    new() { Time = fromDate.AddHours(23).AddMinutes(45),             ConsumedTariff1 = 300 },
-                    new() { Time = fromDate.AddDays(10),                             ConsumedTariff1 = 400 },
-                    new() { Time = fromDate.AddDays(10).AddHours(23).AddMinutes(45), ConsumedTariff1 = 500 }
+                    new() { Time = fromDate,                                          ConsumedTariff1 = 100 },
+                    new() { Time = fromDate.AddMinutes(15),                           ConsumedTariff1 = 250 },
+                    new() { Time = fromDate.AddDays(1),                              ConsumedTariff1 = 400 },
+                    new() { Time = fromDate.AddDays(10).AddHours(23).AddMinutes(45), ConsumedTariff1 = 600 }
                 });
             var epexMock = new Mock<EPEXPricesDataService>(MockBehavior.Loose, scopeFactoryMock.Object);
             var groupMock2 = new Mock<InvestmentGroupDataService>(MockBehavior.Loose, scopeFactoryMock.Object);
@@ -592,7 +592,7 @@ namespace SessyTests.Services
             // Request full month — StatisticsFromDate clips it to May 15.
             var result = await sut.GetEnergyStatisticsAsync(DateTime.MinValue, PeriodEnd);
 
-            // Total import = (300 + 200) Wh / 1000 = 0.5 kWh.
+            // Total import = (600 - 100) Wh / 1000 = 0.5 kWh.
             Assert.Equal(0.5, result.TotalGridImportKWh, 2);
 
             // And the page has to be able to say so: a total that silently covers less than the
@@ -1170,27 +1170,22 @@ namespace SessyTests.Services
             double cumImport = 0.0;
             double cumExport = 0.0;
 
-            if (list.Count > 0)
+            void Read(DateTime time) => readings.Add(new EnergyHistory
             {
-                // Seed reading one quarter before the first flow so the first delta is correct.
-                readings.Add(new EnergyHistory
-                {
-                    Time = list[0].time.AddMinutes(-15),
-                    ConsumedTariff1 = cumImport,
-                    ProducedTariff1 = cumExport
-                });
-            }
+                Time = time,
+                ConsumedTariff1 = cumImport,
+                ProducedTariff1 = cumExport
+            });
 
             foreach (var (time, importWh, exportWh) in list)
             {
+                // A quarter lies between its opening and its closing reading.
+                if (readings.Count == 0 || readings[^1].Time != time)
+                    Read(time);
+
                 cumImport += importWh;
                 cumExport += exportWh;
-                readings.Add(new EnergyHistory
-                {
-                    Time = time,
-                    ConsumedTariff1 = cumImport,
-                    ProducedTariff1 = cumExport
-                });
+                Read(time.AddMinutes(15));
             }
 
             var setup = _energyHistoryMock

@@ -51,12 +51,26 @@ namespace SessyTests.Services
             // Below 20 kWh charged the efficiency is not trusted: scale up to 30 kWh in, 27 kWh out.
             foreach (var m in measurements) m.BatteryPowerWatts *= 3;
 
-            var result = BatteryStatisticsService.Build(measurements, 10.0, 6000);
+            // First quarter: 7.5 kWh charged, 5 kWh of it bought; second: the house drew extra. Last: 6.75 kWh out, 4 kWh sold.
+            // The fourth and the seventh quarter have no meter reading.
+            var grid = new Dictionary<DateTime, (double importWh, double exportWh)>
+            {
+                [start] = (5000, 0), [start.AddMinutes(15)] = (9000, 0), [start.AddMinutes(30)] = (0, 0),
+                [start.AddMinutes(60)] = (0, 0), [start.AddMinutes(75)] = (0, 0), [start.AddMinutes(105)] = (0, 4000)
+            };
+
+            var result = BatteryStatisticsService.Build(measurements, grid, 10.0, 6000);
 
             Assert.Equal(2, result.Months.Count);
             var november = result.Months[0];
             Assert.Equal(30.0, november.ChargedKWh, 6);
             Assert.Equal(27.0, november.DischargedKWh, 6);
+            Assert.Equal(12.5, november.ChargedFromGridKWh, 6);
+            Assert.Equal(10.0, november.ChargedFromSolarKWh, 6);
+            Assert.Equal(7.5, november.ChargedUnknownKWh, 6);
+            Assert.Equal(-4.0, november.ToGridBelowZeroKWh, 6);
+            Assert.Equal(-16.25, november.ToHouseBelowZeroKWh, 6);
+            Assert.Equal(-6.75, november.UnknownBelowZeroKWh, 6);
             Assert.Equal(90.0, november.RoundTripPercent!.Value, 6);
             Assert.Equal(2.7, november.Cycles, 6);
             Assert.Equal(2.7, result.TotalCycles, 6);

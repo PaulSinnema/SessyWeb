@@ -46,6 +46,8 @@ namespace SessyController.Services
             _calculationService = calculationService;
         }
 
+        private static readonly TimeSpan Quarter = TimeSpan.FromMinutes(15);
+
         // ── Pure helpers ─────────────────────────────────────────────────────
 
         /// <summary>
@@ -67,10 +69,8 @@ namespace SessyController.Services
         }
 
         /// <summary>
-        /// Grid deltas for a whole ordered run of meter readings, keyed by the END time of each
-        /// interval — that is the quarter the energy belongs to. Readings for several meters are
-        /// handled per meter and then summed, so a second P1 meter no longer differences against
-        /// the other one's registers.
+        /// Grid import and export per quarter, keyed on the quarter's START like every other table.
+        /// Readings are handled per meter and then summed; a gap is spread evenly over its quarters.
         /// </summary>
         /// <param name="maxInterval">When set, intervals longer than this (gaps) are left out.</param>
         public static Dictionary<DateTime, (double importWh, double exportWh)> GridDeltas(
@@ -83,8 +83,14 @@ namespace SessyController.Services
                 if (maxInterval.HasValue && interval.End - interval.Start > maxInterval.Value)
                     continue;
 
-                result.TryGetValue(interval.End, out var running);
-                result[interval.End] = (running.importWh + interval.ImportWh, running.exportWh + interval.ExportWh);
+                int quarters = Math.Max(1, (int)Math.Round((interval.End - interval.Start) / Quarter));
+
+                for (int i = 0; i < quarters; i++)
+                {
+                    var time = interval.Start + i * Quarter;
+                    result.TryGetValue(time, out var running);
+                    result[time] = (running.importWh + interval.ImportWh / quarters, running.exportWh + interval.ExportWh / quarters);
+                }
             }
 
             return result;
@@ -134,20 +140,12 @@ namespace SessyController.Services
         /// </summary>
         public async Task<List<MeasurementView>> GetAsync(DateTime start, DateTime end)
         {
-            // One quarter of run-up, so the first quarter inside the window has a predecessor to
-            // difference against. DateTime.MinValue ("all data") has nothing before it and
-            // subtracting from it throws.
-            var historyStart = start > DateTime.MinValue.AddMinutes(15)
-                ? start.AddMinutes(-15)
-                : start;
-
             // The four tables are independent: read them at the same time, each on its own context.
             // Task.Run because the SQLite provider does its work synchronously, so a plain call
             // would run the whole query before the next one even starts.
             var rowsTask = Task.Run(() => _measurementDataService.GetList(set =>
                 Task.FromResult(set.Where(m => m.Time >= start && m.Time <= end).ToList())));
-            var historiesTask = Task.Run(() => _energyHistoryDataService.GetList(set =>
-                Task.FromResult(set.Where(h => h.Time >= historyStart && h.Time <= end).ToList())));
+            var gridTask = Task.Run(() => GetGridByQuarterAsync(start, end));
             var solarTask = Task.Run(() => GetSolarByQuarterAsync(start, end));
             var consumptionTask = Task.Run(() => GetConsumptionByQuarterAsync(start, end));
 
@@ -162,9 +160,9 @@ namespace SessyController.Services
             // Pricing needs the quarters, and runs while the other reads finish.
             var pricesTask = _calculationService.CalculateEnergyPricesBatchAsync(measurements.Select(m => m.Time));
 
-            await Task.WhenAll(historiesTask, solarTask, consumptionTask, pricesTask);
+            await Task.WhenAll(gridTask, solarTask, consumptionTask, pricesTask);
 
-            var gridByTime = GridDeltas(historiesTask.Result);
+            var gridByTime = gridTask.Result;
             var solarByTime = solarTask.Result;
             var consumptionByTime = consumptionTask.Result;
             var prices = pricesTask.Result;
@@ -193,6 +191,22 @@ namespace SessyController.Services
                     SellingPriceEur = price?.Selling ?? 0.0
                 };
             }).ToList();
+        }
+
+        /// <summary>Grid import and export (Wh) of every quarter that starts in [start, end].</summary>
+        /// <param name="maxInterval">When set, longer gaps in the readings are left out instead of spread.</param>
+        public async Task<Dictionary<DateTime, (double importWh, double exportWh)>> GetGridByQuarterAsync(DateTime start, DateTime end, TimeSpan? maxInterval = null)
+        {
+            // One reading extra on both sides; "all data" (MinValue/MaxValue) has no room for that.
+            var from = start > DateTime.MinValue + Quarter ? start - Quarter : start;
+            var to = end < DateTime.MaxValue - Quarter ? end + Quarter : end;
+
+            var histories = await _energyHistoryDataService.GetList(async set =>
+                await Task.FromResult(set.Where(h => h.Time >= from && h.Time <= to).ToList()));
+
+            return GridDeltas(histories, maxInterval)
+                .Where(kv => kv.Key >= start && kv.Key <= end)
+                .ToDictionary(kv => kv.Key, kv => kv.Value);
         }
 
         /// <summary>
@@ -246,16 +260,7 @@ namespace SessyController.Services
         /// <summary>Grid import and export in kWh over the period, from the meter readings alone.</summary>
         public async Task<(double importKWh, double exportKWh)> GetGridTotalsAsync(DateTime start, DateTime end)
         {
-            var historyStart = start > DateTime.MinValue.AddMinutes(15)
-                ? start.AddMinutes(-15)
-                : start;
-
-            var histories = await _energyHistoryDataService.GetList(async set =>
-                await Task.FromResult(set
-                    .Where(h => h.Time >= historyStart && h.Time <= end)
-                    .ToList()));
-
-            var deltas = GridDeltas(histories);
+            var deltas = await GetGridByQuarterAsync(start, end);
 
             return (deltas.Values.Sum(d => d.importWh) / 1000.0,
                     deltas.Values.Sum(d => d.exportWh) / 1000.0);

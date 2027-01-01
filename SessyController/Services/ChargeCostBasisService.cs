@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
+using SessyCommon.Extensions;
 using SessyCommon.Services;
 using SessyController.Interfaces;
 using SessyData.Model;
@@ -46,6 +47,8 @@ namespace SessyController.Services
 
         // How far back to look for an empty anchor before giving up and using a window.
         private const int MaxReplayDays = 14;
+
+        private static readonly TimeSpan Quarter = TimeSpan.FromMinutes(15);
 
         // Energy below this is rounding noise, not a layer.
         private const double MinLayerWh = 1.0;
@@ -358,10 +361,10 @@ namespace SessyController.Services
             var now = _timeZoneService.Now;
             var earliest = now.AddDays(-MaxReplayDays);
 
-            var measurements = await LoadMeasurementsAsync(earliest, now).ConfigureAwait(false);
+            var measurements = await LoadMeasurementsAsync(earliest, now.Add(-Quarter)).ConfigureAwait(false);
             if (measurements.Count == 0)
             {
-                _lastProcessedTime = now;
+                _lastProcessedTime = now.DateFloorQuarter().Add(-Quarter);
                 return;
             }
 
@@ -379,6 +382,14 @@ namespace SessyController.Services
             var replaySlice = measurements.GetRange(startIndex, measurements.Count - startIndex);
             var gridImportByTime = await LoadGridImportAsync(
                 replaySlice.First().Time, replaySlice.Last().Time).ConfigureAwait(false);
+
+            replaySlice = replaySlice.TakeWhile(m => IsClosed(m.Time, now, gridImportByTime)).ToList();
+            if (replaySlice.Count == 0)
+            {
+                _lastProcessedTime = measurements[startIndex].Time.Add(-Quarter);
+                return;
+            }
+
             var prices = await _calculationService
                 .CalculateEnergyPricesBatchAsync(replaySlice.Select(m => m.Time))
                 .ConfigureAwait(false);
@@ -406,12 +417,17 @@ namespace SessyController.Services
         private async Task AppendNewMeasurementsAsync(DateTime since)
         {
             var now = _timeZoneService.Now;
-            var measurements = await LoadMeasurementsAsync(since.AddMinutes(1), now).ConfigureAwait(false);
+            var measurements = await LoadMeasurementsAsync(since.AddMinutes(1), now.Add(-Quarter)).ConfigureAwait(false);
             if (measurements.Count == 0)
                 return;
 
             var gridImportByTime = await LoadGridImportAsync(
                 measurements.First().Time, measurements.Last().Time).ConfigureAwait(false);
+
+            measurements = measurements.TakeWhile(m => IsClosed(m.Time, now, gridImportByTime)).ToList();
+            if (measurements.Count == 0)
+                return;
+
             var prices = await _calculationService
                 .CalculateEnergyPricesBatchAsync(measurements.Select(m => m.Time))
                 .ConfigureAwait(false);
@@ -603,11 +619,8 @@ namespace SessyController.Services
         }
 
         /// <summary>
-        /// Grid import (Wh) per quarter in [from, to], as the delta between consecutive P1 meter
-        /// readings and keyed on the END of the interval. One reading before the window is loaded
-        /// so the first quarter has something to subtract from. Same derivation as
-        /// EnergyStatisticsService.BuildMeasurementViewsAsync — the meter is the single source of
-        /// truth for what was actually bought.
+        /// Grid import (Wh) per quarter in [from, to] from the P1 meter, keyed on the quarter's
+        /// start like the battery measurements. Loads the reading that closes the last quarter.
         /// </summary>
         private async Task<Dictionary<DateTime, double>> LoadGridImportAsync(DateTime from, DateTime to)
         {
@@ -617,17 +630,21 @@ namespace SessyController.Services
             var histories = await dataService.GetList(async set =>
             {
                 var result = set
-                    .Where(h => h.Time >= from.AddMinutes(-15) && h.Time <= to)
+                    .Where(h => h.Time >= from.Add(-Quarter) && h.Time <= to.Add(Quarter))
                     .OrderBy(h => h.Time)
                     .ToList();
                 return await Task.FromResult(result);
             }).ConfigureAwait(false);
 
-            // One implementation of the meter delta, in QuarterlyFactsService. This used to be a
-            // second copy of it, and a third and a fourth lived in EnergyStatisticsService and
-            // GridPower — one of which did not clamp negative deltas.
             return QuarterlyFactsService.GridDeltas(histories)
                 .ToDictionary(kv => kv.Key, kv => kv.Value.importWh);
         }
+
+        /// <summary>
+        /// A quarter can be folded in once it is over and its closing meter reading is stored;
+        /// a reading that stays away is waited for one more quarter.
+        /// </summary>
+        public static bool IsClosed(DateTime quarter, DateTime now, IReadOnlyDictionary<DateTime, double> importByTime)
+            => now >= quarter + Quarter && (importByTime.ContainsKey(quarter) || now >= quarter + 2 * Quarter);
     }
 }

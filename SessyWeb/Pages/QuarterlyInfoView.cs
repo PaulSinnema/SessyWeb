@@ -30,6 +30,7 @@ namespace SessyWeb.Pages
             // ── Prices ───────────────────────────────────────────────────────
             BuyingPrice = qi.BuyingPrice;
             SellingPrice = qi.SellingPrice;
+            BatterySellingPriceInclRefund = qi.StorageTaxRefund > 0.0 ? qi.BatterySellingPrice + qi.StorageTaxRefund : null;
             MarketPrice = qi.MarketPrice;
             Price = qi.Price;
             SmoothedBuyingPrice = qi.SmoothedBuyingPrice;
@@ -126,6 +127,9 @@ namespace SessyWeb.Pages
         // ── Prices ───────────────────────────────────────────────────────────
         public double BuyingPrice { get; }
         public double SellingPrice { get; }
+
+        /// <summary>What grid energy returned from the battery earns, incl. the energy tax refund; null when nothing is refunded.</summary>
+        public double? BatterySellingPriceInclRefund { get; }
         public double MarketPrice { get; }
         public double Price { get; }
         public double SmoothedBuyingPrice { get; }

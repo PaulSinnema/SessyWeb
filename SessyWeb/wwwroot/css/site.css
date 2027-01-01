@@ -311,6 +311,7 @@ a, .btn-link {
     --sessy-sell-faded: color-mix(in srgb, var(--sessy-sell) 33%, transparent);
     --sessy-charge-area: color-mix(in srgb, var(--sessy-charge) 50%, transparent);
     --sessy-discharge-area: color-mix(in srgb, var(--sessy-discharge) 50%, transparent);
+    --sessy-solar-area: color-mix(in srgb, var(--sessy-solar) 50%, transparent);
     --sessy-throttle-area: color-mix(in srgb, var(--sessy-throttle) 45%, transparent);
     --sessy-charged-area: color-mix(in srgb, var(--sessy-charged) 45%, transparent);
     --sessy-znh-area: color-mix(in srgb, var(--sessy-znh) 50%, transparent);

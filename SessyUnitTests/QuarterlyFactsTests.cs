@@ -65,18 +65,18 @@ namespace SessyTests.Services
         // ── GridDeltas ───────────────────────────────────────────────────────
 
         [Fact]
-        public void Deltas_are_keyed_on_the_end_of_the_interval()
+        public void Deltas_are_keyed_on_the_start_of_the_quarter()
         {
-            // That is the quarter the energy belongs to, and the quarter the measurement carries.
+            // The battery row of 12:00 covers 12:00-12:15, so it pairs with the readings of 12:00 and 12:15.
             var deltas = QuarterlyFactsService.GridDeltas(new[]
             {
                 Reading(T0, 1000.0, 0.0),
                 Reading(T0.AddMinutes(15), 1400.0, 0.0)
             });
 
-            Assert.True(deltas.ContainsKey(T0.AddMinutes(15)));
-            Assert.False(deltas.ContainsKey(T0));
-            Assert.Equal(400.0, deltas[T0.AddMinutes(15)].importWh);
+            Assert.True(deltas.ContainsKey(T0));
+            Assert.False(deltas.ContainsKey(T0.AddMinutes(15)));
+            Assert.Equal(400.0, deltas[T0].importWh);
         }
 
         [Fact]
@@ -96,7 +96,7 @@ namespace SessyTests.Services
                 Reading(T0, 1000.0, 0.0)
             });
 
-            Assert.Equal(400.0, deltas[T0.AddMinutes(15)].importWh);
+            Assert.Equal(400.0, deltas[T0].importWh);
         }
 
         [Fact]
@@ -113,7 +113,7 @@ namespace SessyTests.Services
             });
 
             Assert.Single(deltas);
-            Assert.Equal(500.0, deltas[T0.AddMinutes(15)].importWh);
+            Assert.Equal(500.0, deltas[T0].importWh);
         }
 
         [Fact]
@@ -127,22 +127,20 @@ namespace SessyTests.Services
                 Reading(T0.AddMinutes(15).AddSeconds(7), 1250.0, 0.0)
             });
 
-            Assert.Equal(250.0, deltas[T0.AddMinutes(15).AddSeconds(7)].importWh);
+            Assert.Equal(250.0, deltas[T0.AddSeconds(5)].importWh);
         }
 
         [Fact]
-        public void A_gap_in_the_history_still_produces_one_interval()
+        public void A_gap_in_the_history_is_spread_over_its_quarters()
         {
-            // Two readings an hour apart: the delta belongs to the later quarter, whole. Nothing
-            // here spreads it back over the quarters that were never recorded.
             var deltas = QuarterlyFactsService.GridDeltas(new[]
             {
                 Reading(T0, 1000.0, 0.0),
                 Reading(T0.AddHours(1), 2000.0, 0.0)
             });
 
-            Assert.Single(deltas);
-            Assert.Equal(1000.0, deltas[T0.AddHours(1)].importWh);
+            Assert.Equal(4, deltas.Count);
+            Assert.All(deltas.Values, d => Assert.Equal(250.0, d.importWh, 6));
         }
     }
 }

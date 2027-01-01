@@ -47,21 +47,56 @@
             <RadzenChartTooltipOptions Shared="true" />
             <RadzenLegend Position="LegendPosition.Bottom" Visible="true" />
 
-            <RadzenColumnSeries Data="@_result!.Months"
-                                Title="@T("Charged")"
-                                CategoryProperty="Label"
-                                ValueProperty="ChargedKWh"
-                                Fill="var(--sessy-charge-area)"
-                                Stroke="var(--sessy-charge-line)"
-                                StrokeWidth="2" />
+            <RadzenStackedColumnSeries Data="@_result!.Months"
+                                       Title="@T("From the grid")"
+                                       CategoryProperty="Label"
+                                       ValueProperty="@nameof(BatteryMonth.ChargedFromGridKWh)"
+                                       Fill="var(--sessy-charge-area)"
+                                       Stroke="var(--sessy-charge-line)"
+                                       StrokeWidth="1" />
 
-            <RadzenColumnSeries Data="@_result.Months"
-                                Title="@T("Discharged")"
-                                CategoryProperty="Label"
-                                ValueProperty="DischargedKWh"
-                                Fill="var(--sessy-discharge-area)"
-                                Stroke="var(--sessy-discharge-line)"
-                                StrokeWidth="2" />
+            <RadzenStackedColumnSeries Data="@_result.Months"
+                                       Title="@T("From solar")"
+                                       CategoryProperty="Label"
+                                       ValueProperty="@nameof(BatteryMonth.ChargedFromSolarKWh)"
+                                       Fill="var(--sessy-solar-area)"
+                                       Stroke="var(--sessy-solar-line)"
+                                       StrokeWidth="1" />
+
+            <RadzenStackedColumnSeries Data="@_result.Months"
+                                       Title="@T("To the house")"
+                                       CategoryProperty="Label"
+                                       ValueProperty="@nameof(BatteryMonth.ToHouseBelowZeroKWh)"
+                                       Fill="var(--sessy-discharge-area)"
+                                       Stroke="var(--sessy-discharge-line)"
+                                       StrokeWidth="1" />
+
+            <RadzenStackedColumnSeries Data="@_result.Months"
+                                       Title="@T("To the grid")"
+                                       CategoryProperty="Label"
+                                       ValueProperty="@nameof(BatteryMonth.ToGridBelowZeroKWh)"
+                                       Fill="var(--sessy-sell-faded)"
+                                       Stroke="var(--sessy-sell-line)"
+                                       StrokeWidth="1" />
+
+            @if (HasUnmetered)
+            {
+                <RadzenStackedColumnSeries Data="@_result.Months"
+                                           Title="@T("Charged, source unknown")"
+                                           CategoryProperty="Label"
+                                           ValueProperty="@nameof(BatteryMonth.ChargedUnknownKWh)"
+                                           Fill="var(--sessy-delta-area)"
+                                           Stroke="var(--sessy-delta-line)"
+                                           StrokeWidth="1" />
+
+                <RadzenStackedColumnSeries Data="@_result.Months"
+                                           Title="@T("Discharged, destination unknown")"
+                                           CategoryProperty="Label"
+                                           ValueProperty="@nameof(BatteryMonth.UnknownBelowZeroKWh)"
+                                           Fill="var(--sessy-delta-area)"
+                                           Stroke="var(--sessy-delta-line)"
+                                           StrokeWidth="1" />
+            }
 
             <RadzenLineSeries Data="@EfficiencyMonths"
                               Title="@T("Round-trip efficiency")"
@@ -74,9 +109,9 @@
             <RadzenCategoryAxis LabelAutoRotation="-45">
                 <RadzenAxisTitle Text="@T("Month")" />
             </RadzenCategoryAxis>
-            <RadzenValueAxis Formatter="@Helpers.Formatters.FormatAsRoundedNumberWithZeroSuppression">
+            <RadzenValueAxis Formatter="@AbsoluteKWh">
                 <RadzenGridLines Visible="true" />
-                <RadzenAxisTitle Text="kWh" />
+                <RadzenAxisTitle Text="@T("kWh (charged ↑, ↓ discharged)")" />
             </RadzenValueAxis>
             <RadzenValueAxis Name="efficiency" Width="100" Min="@(50.0)" Max="@(100.0)" Formatter="@Helpers.Formatters.FormatAsRoundedNumberWithZeroSuppression">
                 <RadzenAxisTitle Text="%" />

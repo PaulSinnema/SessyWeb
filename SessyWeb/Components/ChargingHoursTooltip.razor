@@ -23,6 +23,12 @@
         <span class="sw-tt-k">@(T("Buy / Sell"))</span>
         <span class="sw-tt-v">@fmt(q?.BuyingPrice, "0.0000") / @fmt(q?.SellingPrice, "0.0000")</span>
 
+        @if (q?.BatterySellingPriceInclRefund != null)
+        {
+        <span class="sw-tt-k">@(T("Battery sell incl. tax refund"))</span>
+        <span class="sw-tt-v">@fmt(q.BatterySellingPriceInclRefund, "0.0000")</span>
+        }
+
         <span class="sw-tt-k">@(T("Market"))</span>
         <span class="sw-tt-v">@fmt(q?.MarketPrice, "0.0000")</span>
 

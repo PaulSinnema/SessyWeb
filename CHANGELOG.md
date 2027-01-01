@@ -11,6 +11,31 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Entries
 **Added**, **Changed**, **Fixed** and **Removed**. Versions before v1.0.78 are documented in
 `CLAUDE.md` and the git history.
 
+## [v1.0.243] — 2027-01-01
+
+### Fixed
+- **Battery chart counted some quarters twice.** The measurements table holds duplicate quarters; the monthly battery energy, efficiency and cycle pace now count each quarter once, like the other statistics.
+
+## [v1.0.242] — 2027-01-01
+
+### Changed
+- **Battery chart shows where the energy came from and went.** The monthly chart under "Battery use and efficiency" now splits charging into grid and solar (above zero) and discharging into house and grid (below zero). Periods without meter readings are shown in grey as unknown.
+
+## [v1.0.241] — 2027-01-01
+
+### Fixed
+- **Statistics compared the battery with the wrong quarter of the meter.** Grid import and export were paired with the battery, solar and prices of the quarter *after* them. Too little of the charging counted as bought from the grid, so the battery result looked too good. Self-consumed solar, average prices and the reconstructed battery cycles were affected as well. All statistics now use the same quarter, so historical figures change; the stored measurements do not.
+
+## [v1.0.240] — 2027-01-01
+
+### Fixed
+- **Grid electricity in the battery was partly counted as solar.** The cost basis compared each quarter's battery charge with the grid import of the quarter *before* it, so the first quarter of every charge looked like free solar. The stock therefore seemed too cheap, and from 2027 the planner counted too little energy tax refund and could leave profitable sales undone. Charge and import now cover the same quarter, and a quarter is only counted once it is over and its closing meter reading is in.
+
+## [v1.0.239] — 2027-01-01
+
+### Added
+- **Charging hours tooltip: *Battery sell incl. tax refund*.** Without netting, the energy tax on grid electricity that was stored in the battery and returned is refunded. The planner already counted that; the tooltip now shows the price it uses. Only shown while the supplier corrects the tax. PLANNER.md explains how the planner counts the refund.
+
 ## [v1.0.238] — 2027-01-01
 
 ### Fixed

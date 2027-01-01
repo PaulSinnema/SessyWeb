@@ -21,6 +21,7 @@ Source: `SessyController/Services/Optimization/BatteryGreedyPlanner.cs` for the 
 - [The search](#the-search)
   - [Pass 1 — baseline](#pass-1--baseline)
   - [Pass 2 — arbitrage](#pass-2--arbitrage)
+  - [The battery as a stopover: no double energy tax](#the-battery-as-a-stopover-no-double-energy-tax)
   - [Pass 3 — classification](#pass-3--classification)
 - [The four things that shape the answer](#the-four-things-that-shape-the-answer)
 - [When the plan is rebuilt](#when-the-plan-is-rebuilt)
@@ -52,6 +53,8 @@ Per quarter (`PricePoint`):
 | | Meaning |
 |---|---|
 | `BuyEurPerKWh` / `SellEurPerKWh` | All-in prices — market price plus energy tax, surcharges and VAT from the **Taxes** page. The planner never sees a raw market price |
+| `BatterySellEurPerKWh` | Sell price of energy the **battery** returns. Differs from `SellEurPerKWh` only when the supplier pays a solar bonus but not on battery energy |
+| `StorageTaxRefundEurPerKWh` | Energy tax refunded per returned kWh that came from the grid — see [the battery as a stopover](#the-battery-as-a-stopover-no-double-energy-tax). 0 with netting |
 | `NetLoadWh` | Household load minus solar. Positive = the house needs the grid, negative = solar surplus |
 | `MaxChargeKW` / `MaxDischargeKW` | Per-quarter power ceilings, when a temperature throttle applies |
 | `ReserveOnly` | The price is predicted, not published: the planner may cover the house there, but not trade |
@@ -125,6 +128,55 @@ objective, so without a floor the planner would dump stock at any price above th
 replacement cost — what putting that kWh back will really cost, measured from your own price history
 — is therefore subtracted as a reservation price. Note the direction: it is not a cost to recover
 (that would be a sunk-cost error), it is what you would have to pay to undo the sale.
+
+### The battery as a stopover: no double energy tax
+
+Without netting (from 1 January 2027) you pay energy tax on every kWh you buy and get none back on
+what you return. Grid electricity that only passes through the battery would then be taxed twice:
+once when you charge, and again when somebody else uses it. The rules treat the battery as a stopover,
+so the supplier refunds that tax.
+
+```
+refund per returned kWh = energy tax × (1 + VAT)
+```
+
+The refund applies when all of these hold:
+
+- netting is off on the **Taxes** page for that quarter
+- *Battery tax correction* is on in the supplier's terms
+- the kWh was charged **from the grid**; stored solar was never taxed, so nothing is refunded
+- the kWh goes **back to the grid**; energy the house uses stays taxed
+
+Conversion losses stay taxed too: the refund counts per kWh *returned*, not per kWh charged. The VAT
+on the market price is not refunded either, so some gap between buying and selling always remains.
+
+Example, with a market price of €0.1701, energy tax €0.088, VAT 21% and Frank Energie's 2027 terms:
+
+| | €/kWh |
+|---|---|
+| Buy | 0.3305 |
+| Sell | 0.1851 |
+| Refund | 0.1065 |
+| Sell, as the planner counts it for stored grid electricity | 0.2916 |
+
+**In the search.** The refund is added to the value of an exported kWh, never to one that covers the
+house:
+
+| | Refund |
+|---|---|
+| **A** — sell stock | Times the share of the current stock that came from the grid, taken from the FIFO cost basis |
+| **B** — charge, then sell | In full when the charge is imported, none when it is solar |
+| **D** — sell, then buy back | In full when the repurchase is imported, none when it is solar |
+| **C** — carry forward | None: there is no sale inside the horizon |
+
+**In the comparison of plans.** Each candidate plan is valued with a running balance of grid energy in
+the store. Charging from the grid adds to it, covering the house draws from it first, and only what is
+left can earn the refund on export. So the refund is never overstated. The reported objective includes
+it as well.
+
+The sell price in the chart is without the refund. The tooltip shows *Battery sell incl. tax refund*,
+which is the price the planner uses. The supplier may pay the refund later (on the yearly bill, for
+instance); the planner counts it in the quarter of the sale.
 
 ### Pass 3 — classification
 

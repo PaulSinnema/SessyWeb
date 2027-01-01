@@ -528,7 +528,7 @@ namespace SessyWeb.Pages
                     double planSolarKWh = planSolarByQuarter.TryGetValue(m.Time, out var ps) ? ps : 0.0;
 
                     var realizedQi = new QuarterlyInfo(m, solarKWh, planSolarKWh,
-                        _settingsService!, _solarInverterManager!, _timeZoneService!);
+                        _settingsService!, _solarInverterManager!, _timeZoneService!, p);
                     plannedByQuarter.TryGetValue(m.Time, out var pq);
                     var view = new QuarterlyInfoView(realizedQi, totalCapacityWh, pq, averageBuyingPrice, averageSellingPrice);
                     views.Add(view);
@@ -577,11 +577,12 @@ namespace SessyWeb.Pages
 
                     if (qi.Time == nowQ && currentMeasurement != null)
                     {
+                        EnergyPrice? prices = null;
                         if (_calculationService != null)
                         {
                             var p = await _calculationService.CalculateEnergyPricesBatchAsync(
                                 new[] { currentMeasurement.Time });
-                            if (p.TryGetValue(currentMeasurement.Time, out var prices))
+                            if (p.TryGetValue(currentMeasurement.Time, out prices))
                             {
                                 currentMeasurement.BuyingPriceEur = prices.Buying;
                                 currentMeasurement.SellingPriceEur = prices.Selling;
@@ -592,7 +593,7 @@ namespace SessyWeb.Pages
                         double planSolarKWh = nowPlanSolarByQuarter.TryGetValue(currentMeasurement.Time, out var ps) ? ps : qi.SolarPowerPerQuarterHour;
 
                         var realizedQi = new QuarterlyInfo(currentMeasurement, solarKWh, planSolarKWh,
-                            _settingsService!, _solarInverterManager!, _timeZoneService!);
+                            _settingsService!, _solarInverterManager!, _timeZoneService!, prices);
                         views.Add(new QuarterlyInfoView(realizedQi, totalCapacityWh, pq, averageBuyingPrice, averageSellingPrice));
                     }
                     else

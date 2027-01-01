@@ -5,8 +5,16 @@ using SessyCommon.Extensions;
 
 namespace SessyController.Services.Statistics
 {
-    public sealed record BatteryMonth(DateTime Month, double ChargedKWh, double DischargedKWh, double? RoundTripPercent, double Cycles, double CumulativeCycles)
+    public sealed record BatteryMonth(DateTime Month, double ChargedKWh, double DischargedKWh, double ChargedFromGridKWh, double DischargedToGridKWh,
+        double ChargedUnknownKWh, double DischargedUnknownKWh, double? RoundTripPercent, double Cycles, double CumulativeCycles)
     {
+        public double ChargedFromSolarKWh => ChargedKWh - ChargedFromGridKWh - ChargedUnknownKWh;
+
+        // Discharge is drawn below the zero line.
+        public double ToHouseBelowZeroKWh => DischargedToGridKWh + DischargedUnknownKWh - DischargedKWh;
+        public double ToGridBelowZeroKWh => -DischargedToGridKWh;
+        public double UnknownBelowZeroKWh => -DischargedUnknownKWh;
+
         public string Label => Month.ToString("MMM yyyy");
     }
 
@@ -23,20 +31,26 @@ namespace SessyController.Services.Statistics
     /// <summary>Battery use per month: energy in and out, round-trip efficiency and full-cycle equivalents.</summary>
     public class BatteryStatisticsService
     {
+        // A longer gap in the meter readings says nothing about a single quarter.
+        private static readonly TimeSpan MaxMeterGap = TimeSpan.FromHours(1);
+
         private readonly QuarterlyMeasurementDataService _measurementDataService;
         private readonly InvestmentDataService _investmentDataService;
         private readonly InvestmentGroupDataService _investmentGroupDataService;
         private readonly IBatteryContainer _batteryContainer;
+        private readonly QuarterlyFactsService _quarterlyFactsService;
 
         public BatteryStatisticsService(QuarterlyMeasurementDataService measurementDataService,
                                         InvestmentDataService investmentDataService,
                                         InvestmentGroupDataService investmentGroupDataService,
-                                        IBatteryContainer batteryContainer)
+                                        IBatteryContainer batteryContainer,
+                                        QuarterlyFactsService quarterlyFactsService)
         {
             _measurementDataService = measurementDataService;
             _investmentDataService = investmentDataService;
             _investmentGroupDataService = investmentGroupDataService;
             _batteryContainer = batteryContainer;
+            _quarterlyFactsService = quarterlyFactsService;
         }
 
         public async Task<BatteryStatisticsResult> GetAsync()
@@ -44,7 +58,6 @@ namespace SessyController.Services.Statistics
             // Side by side, and only the columns the energy and efficiency figures use.
             var measurementsTask = Task.Run(() => _measurementDataService.GetList(set => Task.FromResult(set
                 .Where(m => m.IsReliable)
-                .OrderBy(m => m.Time)
                 .Select(m => new QuarterlyMeasurement
                 {
                     Id = m.Id,
@@ -56,9 +69,12 @@ namespace SessyController.Services.Statistics
             var groupsTask = Task.Run(() => _investmentGroupDataService.GetList(set => Task.FromResult(set.ToList())));
             var investmentsTask = Task.Run(() => _investmentDataService.GetList(set => Task.FromResult(set.ToList())));
 
-            await Task.WhenAll(measurementsTask, groupsTask, investmentsTask);
+            var gridTask = Task.Run(() => _quarterlyFactsService.GetGridByQuarterAsync(DateTime.MinValue, DateTime.MaxValue, MaxMeterGap));
 
-            var measurements = measurementsTask.Result;
+            await Task.WhenAll(measurementsTask, groupsTask, investmentsTask, gridTask);
+
+            // The table holds duplicate quarters; count each one once.
+            var measurements = QuarterlyFactsService.NewestPerQuarter(measurementsTask.Result);
             var storageGroupIds = groupsTask.Result.Where(g => g.Category == InvestmentCategory.Storage).Select(g => g.Id).ToHashSet();
 
             var batteries = investmentsTask.Result
@@ -70,7 +86,7 @@ namespace SessyController.Services.Statistics
             if (capacityKWh <= 0.0)
                 capacityKWh = batteries.Sum(b => b.CapacityWh) / 1000.0;
 
-            return Build(measurements, capacityKWh, ExpectedCycles(batteries));
+            return Build(measurements, gridTask.Result, capacityKWh, ExpectedCycles(batteries));
         }
 
         /// <summary>Capacity-weighted expected cycles of the battery investments; 0 when none are entered.</summary>
@@ -82,7 +98,8 @@ namespace SessyController.Services.Statistics
             return capacity > 0.0 ? (int)Math.Round(withCycles.Sum(b => b.CapacityWh * b.ExpectedTotalCycles) / capacity) : 0;
         }
 
-        public static BatteryStatisticsResult Build(IReadOnlyList<QuarterlyMeasurement> measurements, double capacityKWh, int expectedCycles)
+        public static BatteryStatisticsResult Build(IReadOnlyList<QuarterlyMeasurement> measurements,
+            IReadOnlyDictionary<DateTime, (double importWh, double exportWh)> grid, double capacityKWh, int expectedCycles)
         {
             var months = new List<BatteryMonth>();
             var cumulative = 0.0;
@@ -92,11 +109,16 @@ namespace SessyController.Services.Statistics
                 var list = month.ToList();
                 var charged = list.Sum(m => m.BatteryChargedKWh);
                 var discharged = list.Sum(m => m.BatteryDischargedKWh);
+                // What crossed the meter in the same quarter came from or went to the grid, never more than the battery did.
+                var fromGrid = list.Sum(m => Math.Min(m.BatteryChargedKWh, grid.GetValueOrDefault(m.Time).importWh / 1000.0));
+                var toGrid = list.Sum(m => Math.Min(m.BatteryDischargedKWh, grid.GetValueOrDefault(m.Time).exportWh / 1000.0));
+                var unmetered = list.Where(m => !grid.ContainsKey(m.Time)).ToList();
                 var roundTrip = BatteryEfficiencyService.RoundTrip(list);
                 var cycles = capacityKWh > 0.0 ? discharged / capacityKWh : 0.0;
 
                 cumulative += cycles;
-                months.Add(new BatteryMonth(month.Key, charged, discharged, roundTrip * 100.0, cycles, cumulative));
+                months.Add(new BatteryMonth(month.Key, charged, discharged, fromGrid, toGrid,
+                    unmetered.Sum(m => m.BatteryChargedKWh), unmetered.Sum(m => m.BatteryDischargedKWh), roundTrip * 100.0, cycles, cumulative));
             }
 
             DateTime? first = measurements.Count > 0 ? measurements[0].Time.Date : null;

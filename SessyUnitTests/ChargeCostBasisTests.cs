@@ -58,6 +58,18 @@ namespace SessyTests.Services
         }
 
         [Fact]
+        public void RunningQuarter_WaitsForItsClosingReading()
+        {
+            var none = new Dictionary<DateTime, double>();
+            var read = new Dictionary<DateTime, double> { [Start] = 100.0 };
+
+            Assert.False(ChargeCostBasisService.IsClosed(Start, Start.AddMinutes(10), read));
+            Assert.False(ChargeCostBasisService.IsClosed(Start, Start.AddMinutes(15), none));
+            Assert.True(ChargeCostBasisService.IsClosed(Start, Start.AddMinutes(15), read));
+            Assert.True(ChargeCostBasisService.IsClosed(Start, Start.AddMinutes(30), none)); // reading never came
+        }
+
+        [Fact]
         public void SplitBySurplus_MirrorsTheMeterSplitOnTheForecastSide()
         {
             var (freeWh, gridWh) = ChargeCostBasisService.SplitChargeBySurplus(2000.0, 1500.0);

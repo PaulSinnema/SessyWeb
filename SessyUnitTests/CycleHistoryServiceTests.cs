@@ -22,7 +22,7 @@ namespace SessyTests.Services
             var deltas = QuarterlyFactsService.GridDeltas(histories, maxInterval: TimeSpan.FromMinutes(15));
 
             var delta = Assert.Single(deltas);
-            Assert.Equal(Day.AddMinutes(15), delta.Key);
+            Assert.Equal(Day, delta.Key);
             Assert.Equal(200.0, delta.Value.importWh, 6);
         }
 
