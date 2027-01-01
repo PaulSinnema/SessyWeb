@@ -371,6 +371,8 @@ namespace SessyController.Services
                 list.Add(new("Supplier", Tx("Purchase compensation"), Tf("€ {0:F5}/kWh", terms.PurchaseCompensation)));
                 list.Add(new("Supplier", Tx("Return delivery costs"), Tf("€ {0:F5}/kWh", terms.ReturnDeliveryCompensation)));
                 list.Add(new("Supplier", Tx("Solar bonus (%)"), $"{terms.SolarBonusPercentage:F1}"));
+                list.Add(new("Supplier", Tx("Bonus over market price + compensation"), terms.BonusIncludesCompensation ? Tx("Yes") : Tx("No")));
+                list.Add(new("Supplier", Tx("Compensation in daylight only"), terms.ReturnCompensationDaylightOnly ? Tx("Yes") : Tx("No")));
                 list.Add(new("Supplier", Tx("Bonus on battery export"), terms.SolarBonusOnBatteryExport ? Tx("Yes") : Tx("No")));
                 list.Add(new("Supplier", Tx("Supplier curtails at negative prices"), terms.SupplierCurtails ? Tx("Yes") : Tx("No")));
                 list.Add(new("Supplier", Tx("Battery tax correction"), terms.BatteryTaxCorrection ? Tx("Yes") : Tx("No")));

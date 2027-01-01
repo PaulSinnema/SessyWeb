@@ -11,6 +11,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Entries
 **Added**, **Changed**, **Fixed** and **Removed**. Versions before v1.0.78 are documented in
 `CLAUDE.md` and the git history.
 
+## [v1.0.238] — 2027-01-01
+
+### Fixed
+- **Solar bonus per supplier.** Two new terms in Settings → Energy suppliers:
+  - *Bonus over market price + compensation* — Zonneplan takes its 10% over market price plus compensation and pays it when that sum is positive; Frank Energie takes its ~15% over the market price alone and pays it when the market price is positive. Before, both were calculated the Zonneplan way, and Zonneplan's condition looked at the market price only.
+  - *Compensation in daylight only* — from 1 January 2027 Zonneplan pays the return compensation only in daylight, as part of the Zonnebonus. Before, SessyWeb paid it every quarter.
+  Existing terms keep their behaviour (bonus over market price + compensation, compensation every quarter); set the new options on the terms that need them. Migration `20270101120000_AddSupplierBonusRules`.
+
 ## [v1.0.237] — 2026-12-16
 
 ### Changed

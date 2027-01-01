@@ -114,8 +114,12 @@ These tabs manage data or expose tools rather than plain settings:
   - *Purchase compensation* — what the supplier adds per kWh bought.
   - *Return delivery costs (positive)* — positive when the supplier deducts per kWh returned,
     negative when it pays a compensation.
-  - *Solar bonus (%)* — paid on top of market price plus return compensation for return delivery
-    between sunrise and sunset at a positive market price. 0 = none.
+  - *Solar bonus (%)* — paid on top for return delivery between sunrise and sunset. 0 = none.
+  - *Bonus over market price + compensation* — on: the bonus is taken over market price plus return
+    compensation and paid when that sum is positive (Zonneplan). Off: over the market price alone,
+    paid when it is positive (Frank Energie).
+  - *Compensation in daylight only* — the return compensation is only paid between sunrise and
+    sunset, as part of the solar bonus (Zonneplan from 2027). Off = every quarter (Frank Energie).
   - *Bonus on battery export* — whether that bonus also counts for energy the home battery returns
     (Zonneplan: no). Off = only returned solar earns it.
   - *Supplier curtails at negative prices* — the supplier switches the inverter down itself (Slim

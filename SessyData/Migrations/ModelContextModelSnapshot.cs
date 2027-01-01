@@ -840,11 +840,17 @@ namespace SessyData.Migrations
                     b.Property<bool>("BatteryTaxCorrection")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("BonusIncludesCompensation")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("EnergySupplierId")
                         .HasColumnType("INTEGER");
 
                     b.Property<double>("PurchaseCompensation")
                         .HasColumnType("REAL");
+
+                    b.Property<bool>("ReturnCompensationDaylightOnly")
+                        .HasColumnType("INTEGER");
 
                     b.Property<double>("ReturnDeliveryCompensation")
                         .HasColumnType("REAL");

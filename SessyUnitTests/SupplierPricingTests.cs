@@ -25,13 +25,16 @@ namespace SessyTests.Services
 
         private static SupplierTerms Supplier(double purchase = 0.015, double ret = 0.0105, double bonus = 0.0,
                                               bool bonusOnBattery = false, bool curtails = false, bool taxCorrection = false,
-                                              int supplierId = 1, DateTime? from = null) => new()
+                                              int supplierId = 1, DateTime? from = null,
+                                              bool bonusIncludesCompensation = true, bool compensationDaylightOnly = false) => new()
         {
             EnergySupplierId = supplierId,
             Time = from ?? new DateTime(2000, 1, 1),
             PurchaseCompensation = purchase,
             ReturnDeliveryCompensation = ret,
             SolarBonusPercentage = bonus,
+            BonusIncludesCompensation = bonusIncludesCompensation,
+            ReturnCompensationDaylightOnly = compensationDaylightOnly,
             SolarBonusOnBatteryExport = bonusOnBattery,
             SupplierCurtails = curtails,
             BatteryTaxCorrection = taxCorrection
@@ -90,6 +93,35 @@ namespace SessyTests.Services
 
             Assert.Equal(Market + 0.01504, EnergyPriceCalculator.Sell(Taxes(false), supplier, Market, isDaylight: false), 9);
             Assert.Equal(-0.05 + 0.01504, EnergyPriceCalculator.Sell(Taxes(false), supplier, -0.05, isDaylight: true), 9);
+        }
+
+        [Fact]
+        public void Bonus_over_market_price_alone_when_the_compensation_is_not_included()
+        {
+            // Frank: (market + ~15%) + compensation; no bonus when the bare market price is not positive.
+            var frank = Supplier(ret: -0.01504, bonus: 15.0, bonusIncludesCompensation: false);
+
+            Assert.Equal(Market * 1.15 + 0.01504, EnergyPriceCalculator.Sell(Taxes(false), frank, Market, isDaylight: true), 9);
+            Assert.Equal(-0.01 + 0.01504, EnergyPriceCalculator.Sell(Taxes(false), frank, -0.01, isDaylight: true), 9);
+        }
+
+        [Fact]
+        public void Bonus_condition_includes_the_compensation_when_the_bonus_does()
+        {
+            // Zonneplan: market -0.01 + compensation 0.0165 is positive, so the 10% applies.
+            var zonneplan = Supplier(ret: -0.0165, bonus: 10.0);
+
+            Assert.Equal((-0.01 + 0.0165) * 1.10, EnergyPriceCalculator.Sell(Taxes(false), zonneplan, -0.01, isDaylight: true), 9);
+        }
+
+        [Fact]
+        public void Compensation_in_daylight_only_is_not_paid_at_night()
+        {
+            // Zonneplan from 2027: the compensation is part of the daytime Zonnebonus.
+            var zonneplan = Supplier(ret: -0.0165, bonus: 10.0, compensationDaylightOnly: true);
+
+            Assert.Equal(Market, EnergyPriceCalculator.Sell(Taxes(false), zonneplan, Market, isDaylight: false), 9);
+            Assert.Equal((Market + 0.0165) * 1.10, EnergyPriceCalculator.Sell(Taxes(false), zonneplan, Market, isDaylight: true), 9);
         }
 
         [Fact]
@@ -302,7 +334,7 @@ namespace SessyTests.Services
         {
             var target = new SupplierTerms { Id = 4, EnergySupplierId = 1 };
             var source = Supplier(purchase: 0.02, ret: -0.03, bonus: 12.0, bonusOnBattery: true, curtails: true, taxCorrection: true,
-                                  supplierId: 2, from: new DateTime(2027, 5, 1));
+                                  supplierId: 2, from: new DateTime(2027, 5, 1), bonusIncludesCompensation: false, compensationDaylightOnly: true);
             source.Id = 77;
             source.EnergySupplier = Zonneplan;
 
@@ -315,6 +347,7 @@ namespace SessyTests.Services
             Assert.Equal((0.02, -0.03, 12.0, true, true, true),
                 (target.PurchaseCompensation, target.ReturnDeliveryCompensation, target.SolarBonusPercentage,
                  target.SolarBonusOnBatteryExport, target.SupplierCurtails, target.BatteryTaxCorrection));
+            Assert.Equal((false, true), (target.BonusIncludesCompensation, target.ReturnCompensationDaylightOnly));
         }
 
         [Fact]

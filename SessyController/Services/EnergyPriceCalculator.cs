@@ -19,11 +19,11 @@ namespace SessyController.Services
     ///   marketPrice + returnCompensation
     ///   (no energy tax, no overhead, no VAT)
     ///
-    /// Solar bonus (e.g. Zonneplan's Zonnebonus): while selling, in daylight and the market price
-    /// is positive, (marketPrice + compensation) * solarBonusPercentage / 100 is added to the
-    /// compensation before either formula above runs — Zonneplan's own example (market price
-    /// €0.080 + €0.02 return compensation = €0.100, 10% bonus = €0.010) bonuses the combined
-    /// amount, not the market price alone. 0% (the default) leaves both formulas unchanged.
+    /// Solar bonus: while selling in daylight, the bonus percentage is added to the compensation before
+    /// either formula above runs. Its base follows the supplier: market price + compensation, paid when
+    /// that sum is positive (Zonneplan: €0.08 + €0.02 = €0.10, 10% = €0.01), or the market price alone,
+    /// paid when it is positive (Frank). A supplier can also pay the compensation in daylight only
+    /// (Zonneplan from 2027: part of the Zonnebonus). 0% (the default) leaves both formulas unchanged.
     ///
     /// Battery export: the same selling price, but the bonus only when the supplier grants it on
     /// battery energy, and without netting the energy tax of grid electricity that was stored and
@@ -61,16 +61,26 @@ namespace SessyController.Services
 
         private static double SellAt(Taxes taxes, SupplierTerms supplier, double marketPrice, bool isDaylight, double overhead, double bonusPercentage)
             => Calculate(marketPrice, overhead, taxes.EnergyTax, supplier.SignedReturnDeliveryCompensation, taxes.VatFactor,
-                         buying: false, netting: taxes.Netting, bonusPercentage, isDaylight);
+                         buying: false, netting: taxes.Netting, bonusPercentage, isDaylight,
+                         supplier.ReturnCompensationDaylightOnly, supplier.BonusIncludesCompensation);
 
         /// <summary>
-        /// Return compensation incl. the solar bonus: while selling in daylight and the market price is positive,
-        /// (marketPrice + compensation) * solarBonusPercentage / 100 is added.
+        /// Return compensation incl. the solar bonus. Outside daylight no bonus, and no compensation when the
+        /// supplier pays it in daylight only. In daylight the bonus is taken over market price + compensation
+        /// (or the market price alone) when that base is positive.
         /// </summary>
-        public static double SellCompensation(double marketPrice, double compensation, double solarBonusPercentage, bool isDaylight)
-            => isDaylight && marketPrice > 0.0 && solarBonusPercentage > 0.0
-                ? compensation + (marketPrice + compensation) * solarBonusPercentage / 100.0
+        public static double SellCompensation(double marketPrice, double compensation, double solarBonusPercentage, bool isDaylight,
+                                              bool compensationDaylightOnly = false, bool bonusIncludesCompensation = true)
+        {
+            if (!isDaylight)
+                return compensationDaylightOnly ? 0.0 : compensation;
+
+            double bonusBase = bonusIncludesCompensation ? marketPrice + compensation : marketPrice;
+
+            return bonusBase > 0.0 && solarBonusPercentage > 0.0
+                ? compensation + bonusBase * solarBonusPercentage / 100.0
                 : compensation;
+        }
 
         /// <param name="marketPrice">EPEX market price (EUR/kWh).</param>
         /// <param name="overhead">Supplier overhead cost (EUR/kWh), 0 when not included.</param>
@@ -80,8 +90,10 @@ namespace SessyController.Services
         /// <param name="vatFactor">1 + VAT fraction (e.g. 1.21).</param>
         /// <param name="buying">True for the buying price, false for the selling price.</param>
         /// <param name="netting">True while net-metering applies.</param>
-        /// <param name="solarBonusPercentage">Bonus percentage on top of (marketPrice + compensation) (0 = none).</param>
+        /// <param name="solarBonusPercentage">Bonus percentage (0 = none).</param>
         /// <param name="isDaylight">True when it's between sunrise and sunset.</param>
+        /// <param name="compensationDaylightOnly">The return compensation is only paid in daylight.</param>
+        /// <param name="bonusIncludesCompensation">Bonus over market price + compensation instead of the market price alone.</param>
         public static double Calculate(
             double marketPrice,
             double overhead,
@@ -91,10 +103,13 @@ namespace SessyController.Services
             bool buying,
             bool netting,
             double solarBonusPercentage = 0.0,
-            bool isDaylight = false)
+            bool isDaylight = false,
+            bool compensationDaylightOnly = false,
+            bool bonusIncludesCompensation = true)
         {
             if (!buying)
-                compensation = SellCompensation(marketPrice, compensation, solarBonusPercentage, isDaylight);
+                compensation = SellCompensation(marketPrice, compensation, solarBonusPercentage, isDaylight,
+                                                compensationDaylightOnly, bonusIncludesCompensation);
 
             if (buying)
                 return (marketPrice + overhead + energyTax + compensation) * vatFactor;

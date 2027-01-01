@@ -811,6 +811,18 @@
                                             <RadzenNumeric @bind-Value="k.SolarBonusPercentage" Style="width:100%" Format="F1" />
                                         </EditTemplate>
                                     </RadzenDataGridColumn>
+                                    <RadzenDataGridColumn Property="@nameof(SupplierTerms.BonusIncludesCompensation)" Title="@T("Bonus over market price + compensation")" TextAlign="TextAlign.Center">
+                                        <Template Context="k">@(k.BonusIncludesCompensation ? T("Yes") : T("No"))</Template>
+                                        <EditTemplate Context="k">
+                                            <RadzenCheckBox @bind-Value="k.BonusIncludesCompensation" />
+                                        </EditTemplate>
+                                    </RadzenDataGridColumn>
+                                    <RadzenDataGridColumn Property="@nameof(SupplierTerms.ReturnCompensationDaylightOnly)" Title="@T("Compensation in daylight only")" TextAlign="TextAlign.Center">
+                                        <Template Context="k">@(k.ReturnCompensationDaylightOnly ? T("Yes") : T("No"))</Template>
+                                        <EditTemplate Context="k">
+                                            <RadzenCheckBox @bind-Value="k.ReturnCompensationDaylightOnly" />
+                                        </EditTemplate>
+                                    </RadzenDataGridColumn>
                                     <RadzenDataGridColumn Property="@nameof(SupplierTerms.SolarBonusOnBatteryExport)" Title="@T("Bonus on battery export")" TextAlign="TextAlign.Center">
                                         <Template Context="k">@(k.SolarBonusOnBatteryExport ? T("Yes") : T("No"))</Template>
                                         <EditTemplate Context="k">

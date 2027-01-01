@@ -1157,4 +1157,10 @@
   <data name="Δ lowest €/kWh" xml:space="preserve">
     <value>Δ laagste €/kWh</value>
   </data>
+  <data name="Bonus over market price + compensation" xml:space="preserve">
+    <value>Bonus over marktprijs + vergoeding</value>
+  </data>
+  <data name="Compensation in daylight only" xml:space="preserve">
+    <value>Vergoeding alleen overdag</value>
+  </data>
 </root>

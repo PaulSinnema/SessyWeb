@@ -43,8 +43,14 @@ namespace SessyData.Model
         /// <summary>What I pay the supplier for return delivery per kWh: positive = cost, negative = compensation.</summary>
         public double ReturnDeliveryCompensation { get; set; }
 
-        /// <summary>Bonus percentage on (market price + return compensation) for return delivery in daylight at a positive market price. 0 = none.</summary>
+        /// <summary>Bonus percentage for return delivery in daylight; its base and condition follow BonusIncludesCompensation. 0 = none.</summary>
         public double SolarBonusPercentage { get; set; }
+
+        /// <summary>Bonus over market price + return compensation, paid when that sum is positive (Zonneplan); off = over the market price alone, paid when it is positive (Frank).</summary>
+        public bool BonusIncludesCompensation { get; set; } = true;
+
+        /// <summary>The return compensation is only paid in daylight, as part of the solar bonus (Zonneplan from 2027).</summary>
+        public bool ReturnCompensationDaylightOnly { get; set; }
 
         /// <summary>Whether the solar bonus also applies to energy the home battery returns.</summary>
         public bool SolarBonusOnBatteryExport { get; set; }
@@ -61,7 +67,8 @@ namespace SessyData.Model
 
         public override string ToString() =>
             $"Supplier {EnergySupplierId} from {Time}: PurchaseCompensation {PurchaseCompensation}, ReturnDeliveryCompensation {ReturnDeliveryCompensation}, " +
-            $"SolarBonusPercentage {SolarBonusPercentage}, SolarBonusOnBatteryExport {SolarBonusOnBatteryExport}, SupplierCurtails {SupplierCurtails}, BatteryTaxCorrection {BatteryTaxCorrection}";
+            $"SolarBonusPercentage {SolarBonusPercentage}, BonusIncludesCompensation {BonusIncludesCompensation}, ReturnCompensationDaylightOnly {ReturnCompensationDaylightOnly}, " +
+            $"SolarBonusOnBatteryExport {SolarBonusOnBatteryExport}, SupplierCurtails {SupplierCurtails}, BatteryTaxCorrection {BatteryTaxCorrection}";
 
         /// <summary>Copies the values, not the identity or the navigation.</summary>
         public void Update(SupplierTerms updateInfo)
@@ -71,6 +78,8 @@ namespace SessyData.Model
             PurchaseCompensation = updateInfo.PurchaseCompensation;
             ReturnDeliveryCompensation = updateInfo.ReturnDeliveryCompensation;
             SolarBonusPercentage = updateInfo.SolarBonusPercentage;
+            BonusIncludesCompensation = updateInfo.BonusIncludesCompensation;
+            ReturnCompensationDaylightOnly = updateInfo.ReturnCompensationDaylightOnly;
             SolarBonusOnBatteryExport = updateInfo.SolarBonusOnBatteryExport;
             SupplierCurtails = updateInfo.SupplierCurtails;
             BatteryTaxCorrection = updateInfo.BatteryTaxCorrection;

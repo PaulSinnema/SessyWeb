@@ -177,7 +177,8 @@ namespace SessyController.Services
         }
 
         private static double SellCompensation(GridFlow f, SupplierTerms supplier, double bonusPercentage)
-            => EnergyPriceCalculator.SellCompensation(f.MarketPrice, supplier.SignedReturnDeliveryCompensation, bonusPercentage, f.IsDaylight);
+            => EnergyPriceCalculator.SellCompensation(f.MarketPrice, supplier.SignedReturnDeliveryCompensation, bonusPercentage, f.IsDaylight,
+                                                      supplier.ReturnCompensationDaylightOnly, supplier.BonusIncludesCompensation);
 
         /// <summary>
         /// Where the battery's energy came from: grid and solar kWh in stock (AC, as charged). A discharge
