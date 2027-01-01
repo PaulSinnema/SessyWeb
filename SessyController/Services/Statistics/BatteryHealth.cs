@@ -1,4 +1,5 @@
 ﻿using SessyCommon.Extensions;
+using SessyController.Services.Items;
 using SessyData.Model;
 
 namespace SessyController.Services.Statistics
@@ -113,7 +114,7 @@ namespace SessyController.Services.Statistics
             var months = runs
                 .GroupBy(r => r.Time.MonthStart())
                 .OrderBy(g => g.Key)
-                .Select(g => (Month: g.Key, Capacity: Median(g.Select(r => r.CapacityKWh)), Runs: g.Count()))
+                .Select(g => (Month: g.Key, Capacity: Stats.Median(g.Select(r => r.CapacityKWh)), Runs: g.Count()))
                 .ToList();
 
             var usable = months.Where(m => m.Runs >= MinRunsPerMonth).ToList();
@@ -155,13 +156,6 @@ namespace SessyController.Services.Statistics
             }
 
             return new CapacityHealth(nominal, baseline, list, current, fade, endOfLife);
-        }
-
-        private static double Median(IEnumerable<double> values)
-        {
-            var sorted = values.OrderBy(v => v).ToArray();
-            var mid = sorted.Length / 2;
-            return sorted.Length % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2.0;
         }
     }
 }

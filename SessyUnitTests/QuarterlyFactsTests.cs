@@ -29,7 +29,7 @@ namespace SessyTests.Services
         [Fact]
         public void Delta_is_the_difference_between_two_readings()
         {
-            var (importWh, exportWh) = QuarterlyFactsService.GridDelta(
+            var (importWh, exportWh) = EnergyCalculator.GridDelta(
                 Reading(T0, 1000.0, 200.0),
                 Reading(T0.AddMinutes(15), 1500.0, 250.0));
 
@@ -43,7 +43,7 @@ namespace SessyTests.Services
             var previous = new EnergyHistory { Time = T0, ConsumedTariff1 = 100, ConsumedTariff2 = 200, ProducedTariff1 = 10, ProducedTariff2 = 20 };
             var current = new EnergyHistory { Time = T0.AddMinutes(15), ConsumedTariff1 = 150, ConsumedTariff2 = 260, ProducedTariff1 = 15, ProducedTariff2 = 25 };
 
-            var (importWh, exportWh) = QuarterlyFactsService.GridDelta(previous, current);
+            var (importWh, exportWh) = EnergyCalculator.GridDelta(previous, current);
 
             Assert.Equal(110.0, importWh);
             Assert.Equal(10.0, exportWh);
@@ -54,7 +54,7 @@ namespace SessyTests.Services
         {
             // The registers only count up, so a negative delta is a reset or a gap. GridPower used
             // to skip this clamp, which turned a reset into revenue on the financial page.
-            var (importWh, exportWh) = QuarterlyFactsService.GridDelta(
+            var (importWh, exportWh) = EnergyCalculator.GridDelta(
                 Reading(T0, 5000.0, 900.0),
                 Reading(T0.AddMinutes(15), 0.0, 0.0));
 
@@ -68,7 +68,7 @@ namespace SessyTests.Services
         public void Deltas_are_keyed_on_the_start_of_the_quarter()
         {
             // The battery row of 12:00 covers 12:00-12:15, so it pairs with the readings of 12:00 and 12:15.
-            var deltas = QuarterlyFactsService.GridDeltas(new[]
+            var deltas = EnergyCalculator.GridDeltas(new[]
             {
                 Reading(T0, 1000.0, 0.0),
                 Reading(T0.AddMinutes(15), 1400.0, 0.0)
@@ -82,7 +82,7 @@ namespace SessyTests.Services
         [Fact]
         public void The_first_reading_yields_no_delta()
         {
-            var deltas = QuarterlyFactsService.GridDeltas(new[] { Reading(T0, 1000.0, 0.0) });
+            var deltas = EnergyCalculator.GridDeltas(new[] { Reading(T0, 1000.0, 0.0) });
 
             Assert.Empty(deltas);
         }
@@ -90,7 +90,7 @@ namespace SessyTests.Services
         [Fact]
         public void Readings_out_of_order_are_sorted_first()
         {
-            var deltas = QuarterlyFactsService.GridDeltas(new[]
+            var deltas = EnergyCalculator.GridDeltas(new[]
             {
                 Reading(T0.AddMinutes(15), 1400.0, 0.0),
                 Reading(T0, 1000.0, 0.0)
@@ -104,7 +104,7 @@ namespace SessyTests.Services
         {
             // A second P1 meter has its own register run. Differencing across the two would
             // subtract one meter's total from the other's — the reason this groups by MeterId.
-            var deltas = QuarterlyFactsService.GridDeltas(new[]
+            var deltas = EnergyCalculator.GridDeltas(new[]
             {
                 Reading(T0, 1000.0, 0.0, "1"),
                 Reading(T0.AddMinutes(15), 1400.0, 0.0, "1"),
@@ -121,7 +121,7 @@ namespace SessyTests.Services
         {
             // EnergyMonitorService writes just after the quarter boundary, so the stored times are
             // not exactly 15 minutes apart. Nothing here assumes they are.
-            var deltas = QuarterlyFactsService.GridDeltas(new[]
+            var deltas = EnergyCalculator.GridDeltas(new[]
             {
                 Reading(T0.AddSeconds(5), 1000.0, 0.0),
                 Reading(T0.AddMinutes(15).AddSeconds(7), 1250.0, 0.0)
@@ -133,7 +133,7 @@ namespace SessyTests.Services
         [Fact]
         public void A_gap_in_the_history_is_spread_over_its_quarters()
         {
-            var deltas = QuarterlyFactsService.GridDeltas(new[]
+            var deltas = EnergyCalculator.GridDeltas(new[]
             {
                 Reading(T0, 1000.0, 0.0),
                 Reading(T0.AddHours(1), 2000.0, 0.0)

@@ -1,4 +1,5 @@
-﻿using SessyCommon.Services;
+﻿using SessyCommon;
+using SessyCommon.Services;
 using SessyController.Services.Items;
 using SessyData.Model;
 using SessyData.Services;
@@ -80,7 +81,7 @@ namespace SessyController.Services
                     .OrderBy(m => m.Time)
                     .ToList())).ConfigureAwait(false);
 
-            return RoundTrip(measurements);
+            return RoundTrip(QuarterlyFactsService.NewestPerQuarter(measurements));
         }
 
         /// <summary>SOC-corrected round-trip efficiency of time-ordered measurements, or null when there is too little data.</summary>
@@ -160,7 +161,7 @@ namespace SessyController.Services
                     .OrderBy(m => m.Time)
                     .ToList())).ConfigureAwait(false);
 
-            var curve = Fit(measurements, flat);
+            var curve = Fit(QuarterlyFactsService.NewestPerQuarter(measurements), flat);
 
             _cachedCurve = curve;
             _cachedCurveAt = now;
@@ -192,7 +193,7 @@ namespace SessyController.Services
                 double powerW = Math.Abs(current.BatteryPowerWatts);
                 if (powerW < MinSamplePowerW) continue;
 
-                double acWh = powerW * 0.25;
+                double acWh = powerW * Units.QuarterHours;
                 double storedWh = current.BatteryStateOfChargeWh - previous.BatteryStateOfChargeWh;
                 double powerKW = powerW / 1000.0;
 

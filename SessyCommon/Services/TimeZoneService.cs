@@ -2,6 +2,7 @@
 using NodaTime.Extensions;
 using SolCalc;
 using SolCalc.Data;
+using System.Collections.Concurrent;
 
 namespace SessyCommon.Services
 {
@@ -65,6 +66,16 @@ namespace SessyCommon.Services
             ZonedDateTime zoned = time.ToLocalDateTime().InZoneLeniently(zone);
             return SunlightCalculator.GetSunlightAt(zoned, latitude, longitude);
         }
+
+        private readonly ConcurrentDictionary<(DateTime Time, double Latitude, double Longitude, string Timezone), bool> _daylightCache = new();
+
+        /// <summary>True between sunrise and sunset. The sun position is costly and never changes for a quarter, so it is cached.</summary>
+        public bool IsDaylight(DateTime time, double latitude, double longitude)
+            => _daylightCache.GetOrAdd((time, latitude, longitude, _currentTimezone),
+                key => GetSunlightLevel(key.Time, key.Latitude, key.Longitude) == SunlightLevel.Daylight);
+
+        /// <summary>True when the sun is up right now.</summary>
+        public bool IsDaylight(double latitude, double longitude) => GetSunlightLevel(latitude, longitude) == SunlightLevel.Daylight;
 
         public static DateTime FromUnixTime(long unixTime)
         {

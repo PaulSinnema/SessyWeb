@@ -194,7 +194,6 @@ namespace SessyController.Services
                 Longitude = 5.1,
                 ChargedInControl = false,
                 ManualOverride = false,
-                SolarAnnualProductionKWh = 0.0,
                 StatisticsFromDate = null,
                 ExportDirectory = "/SessyController/Data/exports",
             };
@@ -269,21 +268,11 @@ namespace SessyController.Services
                 var groups = await _investmentGroupDataService.GetList(set =>
                     Task.FromResult(set.ToList())).ConfigureAwait(false);
 
-                var storageGroupIds = groups
-                    .Where(g => g.Category == InvestmentCategory.Storage)
-                    .Select(g => g.Id)
-                    .ToHashSet();
+                var investments = await _investmentDataService.GetList(set =>
+                    Task.FromResult(set.ToList())).ConfigureAwait(false);
 
-                var investments = storageGroupIds.Count == 0
-                    ? new List<Investment>()
-                    : await _investmentDataService.GetList(set =>
-                        Task.FromResult(set.ToList())).ConfigureAwait(false);
-
-                var batteryInvestments = investments
-                    .Where(i => i.InvestmentGroupId.HasValue
-                                && storageGroupIds.Contains(i.InvestmentGroupId.Value)
-                                && i.CapacityWh > 0.0
-                                && i.ExpectedTotalCycles > 0)
+                var batteryInvestments = Investment.Batteries(investments, groups)
+                    .Where(i => i.ExpectedTotalCycles > 0)
                     .ToList();
 
                 double totalThroughputKWh = batteryInvestments

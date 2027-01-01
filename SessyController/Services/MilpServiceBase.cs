@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.Options;
+using SessyCommon;
 using SessyCommon.Configurations;
 using SessyCommon.Enums;
 using SessyCommon.Extensions;
@@ -924,12 +925,9 @@ namespace SessyController.Services
 
             var nowQuarter = _timeZoneService.Now.DateFloorQuarter();
             double capWh = _batteryContainer.GetTotalCapacity();
-            double chargeStepWh = _batteryContainer.GetChargingCapacityInWattsPerHour() / 4.0;
-            double dischargeStepWh = _batteryContainer.GetDischargingCapacityInWattsPerHour() / 4.0;
+            double chargeStepWh = _batteryContainer.GetChargingCapacityInWattsPerHour() * Units.QuarterHours;
+            double dischargeStepWh = _batteryContainer.GetDischargingCapacityInWattsPerHour() * Units.QuarterHours;
             double fullThresholdWh = capWh * BatteryConstants.FullThresholdRatio;
-
-            static double Clamp(double v, double min, double max)
-                => v < min ? min : (v > max ? max : v);
 
             // Re-anchor the displayed SOC forecast on the measured SOC every cycle, not only on a
             // rebuild. The committed plan (_plannedSocByQuarter / _planSocWhByTime) stays the single
@@ -964,28 +962,28 @@ namespace SessyController.Services
                 if (_planSocWhByTime.TryGetValue(qi.Time, out var solverSoc))
                 {
                     if (prevSolverSoc.HasValue)
-                        soc = Clamp(soc + (solverSoc - prevSolverSoc.Value), 0.0, capWh);
+                        soc = Stats.Clamp(soc + (solverSoc - prevSolverSoc.Value), 0.0, capWh);
                     else
-                        soc = Clamp(solverSoc, 0.0, capWh); // no delta reference — fall back to absolute
+                        soc = Stats.Clamp(solverSoc, 0.0, capWh); // no delta reference — fall back to absolute
                     prevSolverSoc = solverSoc;
                     qi.SetChargeNeeded(act.Mode == Modes.Charging ? maxSocWh : minSocWh);
                 }
                 else if (act.Mode == Modes.Charging)
                 {
-                    double chargeWh = act.PowerW > 10 ? act.PowerW * 0.25 : chargeStepWh;
-                    soc = Clamp(soc + chargeWh, 0.0, capWh);
+                    double chargeWh = act.PowerW > 10 ? act.PowerW * Units.QuarterHours : chargeStepWh;
+                    soc = Stats.Clamp(soc + chargeWh, 0.0, capWh);
                     qi.SetChargeNeeded(maxSocWh);
                 }
                 else if (act.Mode == Modes.Discharging)
                 {
-                    double dischargeWh = act.PowerW > 10 ? act.PowerW * 0.25 : dischargeStepWh;
-                    soc = Clamp(soc - dischargeWh, 0.0, capWh);
+                    double dischargeWh = act.PowerW > 10 ? act.PowerW * Units.QuarterHours : dischargeStepWh;
+                    soc = Stats.Clamp(soc - dischargeWh, 0.0, capWh);
                     qi.SetChargeNeeded(minSocWh);
                 }
                 else
                 {
                     // HoldReserve stores surplus only, never covers a deficit.
-                    soc = Clamp(soc - (act.Mode == Modes.HoldReserve ? Math.Min(netLoadWh, 0.0) : netLoadWh), 0.0, capWh);
+                    soc = Stats.Clamp(soc - (act.Mode == Modes.HoldReserve ? Math.Min(netLoadWh, 0.0) : netLoadWh), 0.0, capWh);
                     qi.SetChargeNeeded(minSocWh);
                 }
 
@@ -1029,7 +1027,7 @@ namespace SessyController.Services
 
             double capWh = _batteryContainer.GetTotalCapacity();
             double socWh = await _batteryContainer.GetStateOfChargeInWatts().ConfigureAwait(false);
-            double dischargeStepWh = _batteryContainer.GetDischargingCapacityInWattsPerHour() / 4.0;
+            double dischargeStepWh = _batteryContainer.GetDischargingCapacityInWattsPerHour() * Units.QuarterHours;
             double fullThresholdWh = capWh * BatteryConstants.FullThresholdRatio;
 
             double minSocWh = _minSocWhByTime.TryGetValue(nowQuarter, out var mn) ? mn : 0.0;
@@ -1123,7 +1121,7 @@ namespace SessyController.Services
 
                 // Energy still bound by the plan, so the clamp below judges the command, not the
                 // expectation — otherwise a request above the plan power would look unaffordable.
-                double requiredWh = requestedW > 10 ? requestedW * 0.25 : dischargeStepWh;
+                double requiredWh = requestedW > 10 ? requestedW * Units.QuarterHours : dischargeStepWh;
 
                 // Clamp to the energy available above the reserve. The planner plans down to
                 // exactly minSoc, so an extra fixed margin dropped the last discharge quarter.

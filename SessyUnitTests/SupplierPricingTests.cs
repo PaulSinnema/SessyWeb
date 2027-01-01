@@ -45,7 +45,7 @@ namespace SessyTests.Services
         [Fact]
         public void Buy_uses_the_suppliers_purchase_compensation()
         {
-            double buy = EnergyPriceCalculator.Buy(Taxes(false), Supplier(purchase: 0.02), Market);
+            double buy = EnergyCalculator.Buy(Taxes(false), Supplier(purchase: 0.02), Market);
 
             Assert.Equal((Market + 0.0880 + 0.02) * Vat, buy, 9);
         }
@@ -53,7 +53,7 @@ namespace SessyTests.Services
         [Fact]
         public void Sell_without_netting_is_market_minus_return_costs()
         {
-            double sell = EnergyPriceCalculator.Sell(Taxes(false), Supplier(ret: 0.0105), Market, isDaylight: false);
+            double sell = EnergyCalculator.Sell(Taxes(false), Supplier(ret: 0.0105), Market, isDaylight: false);
 
             Assert.Equal(Market - 0.0105, sell, 9);
         }
@@ -61,7 +61,7 @@ namespace SessyTests.Services
         [Fact]
         public void Negative_return_costs_are_a_compensation()
         {
-            double sell = EnergyPriceCalculator.Sell(Taxes(false), Supplier(ret: -0.01504), Market, isDaylight: false);
+            double sell = EnergyCalculator.Sell(Taxes(false), Supplier(ret: -0.01504), Market, isDaylight: false);
 
             Assert.Equal(Market + 0.01504, sell, 9);
         }
@@ -69,7 +69,7 @@ namespace SessyTests.Services
         [Fact]
         public void Sell_with_netting_includes_energy_tax_and_vat()
         {
-            double sell = EnergyPriceCalculator.Sell(Taxes(true), Supplier(ret: 0.0105), Market, isDaylight: false);
+            double sell = EnergyCalculator.Sell(Taxes(true), Supplier(ret: 0.0105), Market, isDaylight: false);
 
             Assert.Equal((Market + 0.0880 - 0.0105) * Vat, sell, 9);
         }
@@ -81,7 +81,7 @@ namespace SessyTests.Services
         {
             var supplier = Supplier(ret: -0.01504, bonus: 15.0);
 
-            double sell = EnergyPriceCalculator.Sell(Taxes(false), supplier, Market, isDaylight: true);
+            double sell = EnergyCalculator.Sell(Taxes(false), supplier, Market, isDaylight: true);
 
             Assert.Equal((Market + 0.01504) * 1.15, sell, 9);
         }
@@ -91,8 +91,8 @@ namespace SessyTests.Services
         {
             var supplier = Supplier(ret: -0.01504, bonus: 15.0);
 
-            Assert.Equal(Market + 0.01504, EnergyPriceCalculator.Sell(Taxes(false), supplier, Market, isDaylight: false), 9);
-            Assert.Equal(-0.05 + 0.01504, EnergyPriceCalculator.Sell(Taxes(false), supplier, -0.05, isDaylight: true), 9);
+            Assert.Equal(Market + 0.01504, EnergyCalculator.Sell(Taxes(false), supplier, Market, isDaylight: false), 9);
+            Assert.Equal(-0.05 + 0.01504, EnergyCalculator.Sell(Taxes(false), supplier, -0.05, isDaylight: true), 9);
         }
 
         [Fact]
@@ -101,8 +101,8 @@ namespace SessyTests.Services
             // Frank: (market + ~15%) + compensation; no bonus when the bare market price is not positive.
             var frank = Supplier(ret: -0.01504, bonus: 15.0, bonusIncludesCompensation: false);
 
-            Assert.Equal(Market * 1.15 + 0.01504, EnergyPriceCalculator.Sell(Taxes(false), frank, Market, isDaylight: true), 9);
-            Assert.Equal(-0.01 + 0.01504, EnergyPriceCalculator.Sell(Taxes(false), frank, -0.01, isDaylight: true), 9);
+            Assert.Equal(Market * 1.15 + 0.01504, EnergyCalculator.Sell(Taxes(false), frank, Market, isDaylight: true), 9);
+            Assert.Equal(-0.01 + 0.01504, EnergyCalculator.Sell(Taxes(false), frank, -0.01, isDaylight: true), 9);
         }
 
         [Fact]
@@ -111,7 +111,7 @@ namespace SessyTests.Services
             // Zonneplan: market -0.01 + compensation 0.0165 is positive, so the 10% applies.
             var zonneplan = Supplier(ret: -0.0165, bonus: 10.0);
 
-            Assert.Equal((-0.01 + 0.0165) * 1.10, EnergyPriceCalculator.Sell(Taxes(false), zonneplan, -0.01, isDaylight: true), 9);
+            Assert.Equal((-0.01 + 0.0165) * 1.10, EnergyCalculator.Sell(Taxes(false), zonneplan, -0.01, isDaylight: true), 9);
         }
 
         [Fact]
@@ -120,8 +120,8 @@ namespace SessyTests.Services
             // Zonneplan from 2027: the compensation is part of the daytime Zonnebonus.
             var zonneplan = Supplier(ret: -0.0165, bonus: 10.0, compensationDaylightOnly: true);
 
-            Assert.Equal(Market, EnergyPriceCalculator.Sell(Taxes(false), zonneplan, Market, isDaylight: false), 9);
-            Assert.Equal((Market + 0.0165) * 1.10, EnergyPriceCalculator.Sell(Taxes(false), zonneplan, Market, isDaylight: true), 9);
+            Assert.Equal(Market, EnergyCalculator.Sell(Taxes(false), zonneplan, Market, isDaylight: false), 9);
+            Assert.Equal((Market + 0.0165) * 1.10, EnergyCalculator.Sell(Taxes(false), zonneplan, Market, isDaylight: true), 9);
         }
 
         [Fact]
@@ -130,8 +130,8 @@ namespace SessyTests.Services
             var noBattery = Supplier(ret: -0.0165, bonus: 10.0, bonusOnBattery: false);
             var withBattery = Supplier(ret: -0.0165, bonus: 10.0, bonusOnBattery: true);
 
-            Assert.Equal(Market + 0.0165, EnergyPriceCalculator.BatterySell(Taxes(false), noBattery, Market, isDaylight: true), 9);
-            Assert.Equal((Market + 0.0165) * 1.10, EnergyPriceCalculator.BatterySell(Taxes(false), withBattery, Market, isDaylight: true), 9);
+            Assert.Equal(Market + 0.0165, EnergyCalculator.BatterySell(Taxes(false), noBattery, Market, isDaylight: true), 9);
+            Assert.Equal((Market + 0.0165) * 1.10, EnergyCalculator.BatterySell(Taxes(false), withBattery, Market, isDaylight: true), 9);
         }
 
         [Fact]
@@ -139,8 +139,8 @@ namespace SessyTests.Services
         {
             var supplier = Supplier(ret: 0.0105);
 
-            Assert.Equal(EnergyPriceCalculator.Sell(Taxes(false), supplier, Market, true),
-                         EnergyPriceCalculator.BatterySell(Taxes(false), supplier, Market, true), 9);
+            Assert.Equal(EnergyCalculator.Sell(Taxes(false), supplier, Market, true),
+                         EnergyCalculator.BatterySell(Taxes(false), supplier, Market, true), 9);
         }
 
         // ── Storage tax refund (dubbele energiebelasting) ────────────────────
@@ -148,7 +148,7 @@ namespace SessyTests.Services
         [Fact]
         public void Storage_refund_is_energy_tax_incl_vat_without_netting_and_with_correction()
         {
-            double refund = EnergyPriceCalculator.StorageTaxRefund(Taxes(false), Supplier(taxCorrection: true));
+            double refund = EnergyCalculator.StorageTaxRefund(Taxes(false), Supplier(taxCorrection: true));
 
             Assert.Equal(0.0880 * Vat, refund, 9);
         }
@@ -156,13 +156,13 @@ namespace SessyTests.Services
         [Fact]
         public void No_storage_refund_while_netting()
         {
-            Assert.Equal(0.0, EnergyPriceCalculator.StorageTaxRefund(Taxes(true), Supplier(taxCorrection: true)));
+            Assert.Equal(0.0, EnergyCalculator.StorageTaxRefund(Taxes(true), Supplier(taxCorrection: true)));
         }
 
         [Fact]
         public void No_storage_refund_when_the_supplier_does_not_correct()
         {
-            Assert.Equal(0.0, EnergyPriceCalculator.StorageTaxRefund(Taxes(false), Supplier(taxCorrection: false)));
+            Assert.Equal(0.0, EnergyCalculator.StorageTaxRefund(Taxes(false), Supplier(taxCorrection: false)));
         }
 
         [Fact]
@@ -171,12 +171,12 @@ namespace SessyTests.Services
             var taxes = Taxes(false);
             var supplier = Supplier(ret: -0.01504, bonus: 15.0, taxCorrection: true);
 
-            var prices = EnergyPriceCalculator.Prices(taxes, supplier, Market, isDaylight: true);
+            var prices = EnergyCalculator.Prices(taxes, supplier, Market, isDaylight: true);
 
-            Assert.Equal(EnergyPriceCalculator.Buy(taxes, supplier, Market), prices.Buying, 9);
-            Assert.Equal(EnergyPriceCalculator.Sell(taxes, supplier, Market, true), prices.Selling, 9);
-            Assert.Equal(EnergyPriceCalculator.BatterySell(taxes, supplier, Market, true), prices.BatterySelling, 9);
-            Assert.Equal(EnergyPriceCalculator.StorageTaxRefund(taxes, supplier), prices.StorageTaxRefund, 9);
+            Assert.Equal(EnergyCalculator.Buy(taxes, supplier, Market), prices.Buying, 9);
+            Assert.Equal(EnergyCalculator.Sell(taxes, supplier, Market, true), prices.Selling, 9);
+            Assert.Equal(EnergyCalculator.BatterySell(taxes, supplier, Market, true), prices.BatterySelling, 9);
+            Assert.Equal(EnergyCalculator.StorageTaxRefund(taxes, supplier), prices.StorageTaxRefund, 9);
         }
 
         [Fact]
@@ -184,10 +184,10 @@ namespace SessyTests.Services
         {
             var supplier = Supplier();
 
-            Assert.Equal(EnergyPriceCalculator.Buy(Taxes(false), supplier, Market) + 0.01 * Vat,
-                         EnergyPriceCalculator.Buy(Taxes(false), supplier, Market, overhead: 0.01), 9);
-            Assert.Equal(EnergyPriceCalculator.Sell(Taxes(false), supplier, Market, false),
-                         EnergyPriceCalculator.Sell(Taxes(false), supplier, Market, false, overhead: 0.01), 9);
+            Assert.Equal(EnergyCalculator.Buy(Taxes(false), supplier, Market) + 0.01 * Vat,
+                         EnergyCalculator.Buy(Taxes(false), supplier, Market, overhead: 0.01), 9);
+            Assert.Equal(EnergyCalculator.Sell(Taxes(false), supplier, Market, false),
+                         EnergyCalculator.Sell(Taxes(false), supplier, Market, false, overhead: 0.01), 9);
         }
 
         [Fact]
@@ -202,8 +202,8 @@ namespace SessyTests.Services
         [Fact]
         public void No_supplier_means_no_compensation()
         {
-            double buy = EnergyPriceCalculator.Buy(Taxes(false), TariffTimeline.NoTerms, Market);
-            double sell = EnergyPriceCalculator.Sell(Taxes(false), TariffTimeline.NoTerms, Market, true);
+            double buy = EnergyCalculator.Buy(Taxes(false), TariffTimeline.NoTerms, Market);
+            double sell = EnergyCalculator.Sell(Taxes(false), TariffTimeline.NoTerms, Market, true);
 
             Assert.Equal((Market + 0.0880) * Vat, buy, 9);
             Assert.Equal(Market, sell, 9);
@@ -248,8 +248,8 @@ namespace SessyTests.Services
             var before = new DateTime(2027, 2, 28, 12, 0, 0);
             var after = new DateTime(2027, 3, 1, 12, 0, 0);
 
-            Assert.Equal(Market - 0.0105, EnergyPriceCalculator.Sell(timeline.TaxesAt(before)!, timeline.TermsAt(before), Market, true), 9);
-            Assert.Equal((Market + 0.01504) * 1.15, EnergyPriceCalculator.Sell(timeline.TaxesAt(after)!, timeline.TermsAt(after), Market, true), 9);
+            Assert.Equal(Market - 0.0105, EnergyCalculator.Sell(timeline.TaxesAt(before)!, timeline.TermsAt(before), Market, true), 9);
+            Assert.Equal((Market + 0.01504) * 1.15, EnergyCalculator.Sell(timeline.TaxesAt(after)!, timeline.TermsAt(after), Market, true), 9);
         }
 
         [Fact]

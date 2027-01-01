@@ -481,9 +481,7 @@ namespace SessyWeb.Pages
                     var inverterData = await _inverterMeasurementDataService.GetList(async set =>
                         await Task.FromResult(set.Where(m => m.Time >= from && m.Time < to).ToList()))
                         .ConfigureAwait(false);
-                    _cachedSolarByQuarter = inverterData
-                        .GroupBy(m => m.Time)
-                        .ToDictionary(g => g.Key, g => g.Sum(m => m.SolarProductionKWh));
+                    _cachedSolarByQuarter = EnergyCalculator.SolarByQuarter(inverterData);
                 }
                 var solarByQuarter = _cachedSolarByQuarter;
 
@@ -550,9 +548,7 @@ namespace SessyWeb.Pages
                     var inverterData = await _inverterMeasurementDataService.GetList(async set =>
                         await Task.FromResult(set.Where(m => m.Time >= nowQ.Date && m.Time <= nowQ).ToList()))
                         .ConfigureAwait(false);
-                    _cachedSolarByQuarter = inverterData
-                        .GroupBy(m => m.Time)
-                        .ToDictionary(g => g.Key, g => g.Sum(m => m.SolarProductionKWh));
+                    _cachedSolarByQuarter = EnergyCalculator.SolarByQuarter(inverterData);
                     _cachedSolarFrom = nowQ.Date;
                     _cachedSolarTo = nowQ.AddMinutes(15);
                 }

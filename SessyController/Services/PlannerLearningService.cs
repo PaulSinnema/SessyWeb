@@ -1,4 +1,5 @@
-﻿using SessyCommon.Extensions;
+﻿using SessyCommon;
+using SessyCommon.Extensions;
 using SessyCommon.Services;
 using SessyController.Services.Items;
 using SessyData.Model;
@@ -147,16 +148,13 @@ namespace SessyController.Services
 
             // Actual net load per quarter (Wh), mirroring QuarterlyInfo.NetLoadWh so the forecast
             // and the measurement are the same quantity.
-            var solarWhByTime = inverters
-                .GroupBy(m => m.Time)
-                .ToDictionary(g => g.Key, g => g.Sum(m => m.SolarProductionKWh) * 1000.0);
+            var solarByTime = EnergyCalculator.SolarByQuarter(inverters);
 
             var actualNetWhByTime = consumptions
                 .GroupBy(c => c.Time)
                 .ToDictionary(
                     g => g.Key,
-                    g => g.First().ConsumptionWh * 0.25
-                       - (solarWhByTime.TryGetValue(g.Key, out var s) ? s : 0.0));
+                    g => (Units.QuarterKWh(g.First().ConsumptionWh) - solarByTime.GetValueOrDefault(g.Key)) * 1000.0);
 
             var (discount, discountPinned, discountNote) = FitDiscount(snapshots, actualNetWhByTime);
 
@@ -196,7 +194,7 @@ namespace SessyController.Services
             {
                 if (!actualNetWhByTime.TryGetValue(snapshot.Time, out double actual)) continue;
 
-                double forecast = snapshot.ConsumptionForecastW * 0.25 - snapshot.SolarForecastW;
+                double forecast = snapshot.ConsumptionForecastW * Units.QuarterHours - snapshot.SolarForecastW;
                 double error = Math.Abs(forecast - actual);
 
                 errorSum[snapshot.LeadHours] = errorSum.GetValueOrDefault(snapshot.LeadHours) + error;

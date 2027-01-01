@@ -40,10 +40,10 @@ namespace SessyTests.Services
         public void SplitByMeter_ChargesOnlyWhatCrossedTheMeter()
         {
             // 2 kWh charged while only 0.5 kWh was imported: the other 1.5 kWh was surplus.
-            var (freeWh, gridWh) = ChargeCostBasisService.SplitChargeByMeter(2000.0, 500.0);
+            var flow = EnergyCalculator.FromMeter(0.5, 0.0, 2.0, 0.0);
 
-            Assert.Equal(500.0, gridWh, 6);
-            Assert.Equal(1500.0, freeWh, 6);
+            Assert.Equal(0.5, flow.GridChargeKWh, 9);
+            Assert.Equal(1.5, flow.SolarChargeKWh, 9);
         }
 
         [Fact]
@@ -51,10 +51,10 @@ namespace SessyTests.Services
         {
             // The house was importing 3 kWh while the battery took 1 kWh. Only the 1 kWh that
             // ended up in the battery may be charged to the battery.
-            var (freeWh, gridWh) = ChargeCostBasisService.SplitChargeByMeter(1000.0, 3000.0);
+            var flow = EnergyCalculator.FromMeter(3.0, 0.0, 1.0, 0.0);
 
-            Assert.Equal(1000.0, gridWh, 6);
-            Assert.Equal(0.0, freeWh, 6);
+            Assert.Equal(1.0, flow.GridChargeKWh, 9);
+            Assert.Equal(0.0, flow.SolarChargeKWh, 9);
         }
 
         [Fact]
@@ -72,10 +72,10 @@ namespace SessyTests.Services
         [Fact]
         public void SplitBySurplus_MirrorsTheMeterSplitOnTheForecastSide()
         {
-            var (freeWh, gridWh) = ChargeCostBasisService.SplitChargeBySurplus(2000.0, 1500.0);
+            var flow = EnergyCalculator.FromPlan(2.0, 0.0, -1.5);
 
-            Assert.Equal(1500.0, freeWh, 6);
-            Assert.Equal(500.0, gridWh, 6);
+            Assert.Equal(1.5, flow.SolarChargeKWh, 9);
+            Assert.Equal(0.5, flow.GridChargeKWh, 9);
         }
 
         // ── Efficiency conversions ───────────────────────────────────────────

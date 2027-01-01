@@ -172,10 +172,8 @@ namespace SessyController.Services
                 .GroupBy(c => c.Time.DateFloorQuarter())
                 .ToDictionary(g => g.Key, g => (Watts: g.Average(c => c.ConsumptionWh), TempC: g.Average(c => c.Temperature)));
 
-            var solarKWh = (await sp.GetRequiredService<InverterMeasurementDataService>().GetList(async set =>
-                    await Task.FromResult(set.Where(m => m.Time >= from && m.Time < horizonEnd).ToList())).ConfigureAwait(false))
-                .GroupBy(m => m.Time.DateFloorQuarter())
-                .ToDictionary(g => g.Key, g => g.Sum(m => m.SolarProductionKWh));
+            var solarKWh = EnergyCalculator.SolarByQuarter(await sp.GetRequiredService<InverterMeasurementDataService>().GetList(async set =>
+                    await Task.FromResult(set.Where(m => m.Time >= from && m.Time < horizonEnd).ToList())).ConfigureAwait(false));
 
             // ── Battery as the planner sees it now ────────────────────────────
             var cfg = sp.GetRequiredService<IOptionsMonitor<SessyBatteryConfig>>().CurrentValue;
@@ -231,7 +229,7 @@ namespace SessyController.Services
 
                     for (var t = day; t < day.AddDays(2) && t < horizonEnd; t = t.AddMinutes(15))
                     {
-                        double? p = PriceAt(prices, t);
+                        double? p = EnergyCalculator.MarketPriceAt(prices, t);
                         var quarterTaxes = taxesAt(t);
                         if (!p.HasValue || quarterTaxes == null) break;
 
@@ -239,8 +237,8 @@ namespace SessyController.Services
                         var load = consumption.TryGetValue(t, out var c) ? c : DayAverage(consumption, t);
                         double netLoadWh = load.Watts * Units.QuarterHours - solarKWh.GetValueOrDefault(t) * 1000.0;
 
-                        bool daylight = _timeZoneService.GetSunlightLevel(t, settings.Latitude, settings.Longitude) == SolCalc.Data.SunlightLevel.Daylight;
-                        var quarterPrices = EnergyPriceCalculator.Prices(quarterTaxes, termsAt(t), p.Value, daylight);
+                        bool daylight = _timeZoneService.IsDaylight(t, settings.Latitude, settings.Longitude);
+                        var quarterPrices = EnergyCalculator.Prices(quarterTaxes, termsAt(t), p.Value, daylight);
 
                         points.Add(new PricePoint(t, quarterPrices.Buying, quarterPrices.Selling, netLoadWh, netLoadWh < 0.0 ? -netLoadWh : 0.0,
                             MaxChargeKW: baseChargeKW < maxChargeKW ? baseChargeKW : null,
@@ -266,9 +264,8 @@ namespace SessyController.Services
                     for (int i = 0; i < 96; i++)
                     {
                         var step = result.Plan[i];
-                        double gridWh = netLoads[i] + (step.ChargeKW - step.DischargeKW) * Units.QuarterHours * 1000.0;
-                        flows.Add(new GridFlow(step.Start, Math.Max(0.0, gridWh) / 1000.0, Math.Max(0.0, -gridWh) / 1000.0, marketPrices[i], daylights[i],
-                            step.ChargeKW * Units.QuarterHours, step.DischargeKW * Units.QuarterHours));
+                        var flow = EnergyCalculator.FromPlan(step.ChargeKW * Units.QuarterHours, step.DischargeKW * Units.QuarterHours, netLoads[i] / 1000.0);
+                        flows.Add(new GridFlow(step.Start, flow.ImportKWh, flow.ExportKWh, marketPrices[i], daylights[i], flow.ChargeKWh, flow.DischargeKWh));
                     }
 
                     socKWh = Math.Clamp(result.Plan[95].SocEndKWh, 0.0, capKWh);
@@ -290,10 +287,10 @@ namespace SessyController.Services
             var baseline = await ReplayAsync(tariffs.TaxesAt, tariffs.TermsAt, yearDays).ConfigureAwait(false);
             if (next.Days == 0 || baseline.Days == 0) return;
 
-            var forecast = FinancialForecastService.Calculate($"{nextYearStart.Year}, planner replay",
-                nextYearStart, nextYearStart.AddYears(1), next.Flows, _ => tx, _ => supplier);
-            var baselineForecast = FinancialForecastService.Calculate(FinancialForecastReplayDataService.BaselineLabel,
-                from, to, baseline.Flows, tariffs.TaxesAt, tariffs.TermsAt);
+            var forecast = EnergyCalculator.YearlyBill($"{nextYearStart.Year}, planner replay",
+                nextYearStart, nextYearStart.AddYears(1), next.Flows, _ => tx, _ => supplier, chargeEff * dischargeEff);
+            var baselineForecast = EnergyCalculator.YearlyBill(FinancialForecastReplayDataService.BaselineLabel,
+                from, to, baseline.Flows, tariffs.TaxesAt, tariffs.TermsAt, chargeEff * dischargeEff);
 
             var calculatedAt = _timeZoneService.Now;
             var row = ToRow(calculatedAt, next.Days, forecast);
@@ -303,13 +300,6 @@ namespace SessyController.Services
 
             _logger.LogWarning($"Financial forecast simulation: {next.Days} + {baseline.Days} days in {sw.Elapsed.TotalSeconds:F0} s, " +
                                $"next year €{forecast.TotalEur:F0}, same year at its own tariffs €{baselineForecast.TotalEur:F0}.");
-        }
-
-        private static double? PriceAt(Dictionary<DateTime, double> prices, DateTime t)
-        {
-            if (prices.TryGetValue(t, out var p)) return p;
-            if (prices.TryGetValue(new DateTime(t.Year, t.Month, t.Day, t.Hour, 0, 0), out var ph)) return ph;
-            return null;
         }
 
         private static (double Watts, double TempC) DayAverage(Dictionary<DateTime, (double Watts, double TempC)> consumption, DateTime t)

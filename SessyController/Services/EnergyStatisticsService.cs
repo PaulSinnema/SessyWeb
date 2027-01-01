@@ -129,8 +129,8 @@ namespace SessyController.Services
         private readonly List<IDisposable> _configSubscriptions = new();
 
         /// <summary>
-        /// Raised after appsettings.json changed and the cached averages were dropped, so an open
-        /// Statistics page can rebuild instead of showing figures from the previous configuration.
+        /// Raised after appsettings.json changed, so an open Statistics page
+        /// can rebuild instead of showing figures from the previous configuration.
         /// </summary>
         public event Action? ConfigurationChanged;
 
@@ -149,11 +149,6 @@ namespace SessyController.Services
             if (now - _lastConfigChange < ConfigChangeDebounce) return;
 
             _lastConfigChange = now;
-
-            // The seasonal averages are scaled by the forecast annual production, which reads the
-            // panel configuration — keeping them would answer with the old sections.
-            lock (_seasonalCache)
-                _seasonalCache.Clear();
 
             ConfigurationChanged?.Invoke();
         }
@@ -360,8 +355,7 @@ namespace SessyController.Services
             var now = _timeZoneService.Now;
             var heatPump = await GetHeatPumpStatisticsAsync();
             var dataStart = await GetEarliestDataDateAsync();
-            double energySystemAnnualSavings = (await BuildSeasonalSolarSavingsAsync(dataStart, now)).Values.Sum()
-                                             + (await BuildSeasonalArbitrageSavingsAsync(dataStart, now)).Values.Sum();
+            double energySystemAnnualSavings = await GetAnnualSystemSavingsAsync(now);
 
             return await BuildInvestmentStatisticsAsync(now, dataStart, energySystemAnnualSavings, heatPump.NetAnnualSavingsEur);
         }
@@ -388,16 +382,16 @@ namespace SessyController.Services
             static int MonthsSince(DateTime from, DateTime to) => (to.Year - from.Year) * 12 + (to.Month - from.Month);
 
             double totalAnnualSavings = energySystemAnnualSavings + heatPumpAnnualSavings;
-            double totalNetInvestment = investments.Sum(i => i.AmountEur - i.SubsidyEur);
+            double totalNetInvestment = investments.Sum(i => i.NetAmountEur);
             var earliestPurchase = investments.Any() ? investments.Min(i => i.PurchaseDate) : now;
 
             double totalSystemNet = investments
                 .Where(i => GetCategory(i) is InvestmentCategory.Solar or InvestmentCategory.Storage)
-                .Sum(i => i.AmountEur - i.SubsidyEur);
+                .Sum(i => i.NetAmountEur);
 
-            double SystemShare(Investment inv) => totalSystemNet > 0 ? (inv.AmountEur - inv.SubsidyEur) / totalSystemNet : 1.0;
+            double SystemShare(Investment inv) => totalSystemNet > 0 ? inv.NetAmountEur / totalSystemNet : 1.0;
 
-            // Realized savings: per component, seasonal averages prorated by months since install.
+            // Realized savings: per component, annual savings prorated by months since install.
             double realizedSavings = investments.Sum(inv => GetCategory(inv) switch
             {
                 InvestmentCategory.Solar or InvestmentCategory.Storage =>
@@ -443,7 +437,7 @@ namespace SessyController.Services
                 DataAvailableFrom = dataStart,
                 TotalNetInvestmentEur = totalNetInvestment,
                 TotalRealizedSavingsEur = realizedSavings,
-                // Extrapolated from the earliest purchase with the seasonal averages.
+                // Extrapolated from the earliest purchase with the annual savings.
                 ProjectedTotalSavingsEur = totalAnnualSavings / 12.0 * MonthsSince(earliestPurchase, now),
                 ProjectedAnnualSavingsEur = totalAnnualSavings,
                 ProjectedBreakEvenDate = totalAnnualSavings > 0
@@ -521,380 +515,29 @@ namespace SessyController.Services
             return theoreticalKWh > 0 ? measuredKWh / theoreticalKWh : 0.0;
         }
 
-        /// <summary>
-        /// Forecasts annual solar production in kWh based on:
-        /// 1. Measured performance ratio (PR) from QuarterlyMeasurements
-        /// 2. KNMI monthly radiation norms for De Bilt
-        /// 3. Total solar installation kWp from PowerSystemsConfig
-        ///
-        /// PR = actual_kWh / (radiation_kWh/m2 * kWp)
-        /// forecast(month) = PR * KNMI_norm(month) / 1000 * kWp * hours_in_month
-        ///
-        /// Falls back to SolarAnnualProductionKWh from config when insufficient data.
-        /// </summary>
-        private async Task<double> ForecastAnnualSolarProductionKWhAsync()
-        {
-            // KNMI monthly average global radiation norms for De Bilt (W/m²).
-            var knmiNorms = new Dictionary<int, double>
-            {
-                { 1, 26 }, { 2, 47 }, { 3, 94 }, { 4, 141 }, { 5, 185 },
-                { 6, 198 }, { 7, 185 }, { 8, 157 }, { 9, 105 }, { 10, 62 },
-                { 11, 30 }, { 12, 20 }
-            };
-
-            // Total kWp from PowerSystemsConfig.
-            double kWp = InstalledKWp;
-
-            if (kWp <= 0)
-                return _settingsConfig.SolarAnnualProductionKWh;
-
-            // Calculate measured performance ratio from InverterMeasurements + SolarData.
-            var start = _timeZoneService.Now.AddYears(-1);
-            var end = _timeZoneService.Now;
-
-            var solarByQuarter = await GetSolarByQuarterAsync(start, end);
-            var radiationByHour = await GetRadiationByHourAsync(start, end);
-
-            if (!solarByQuarter.Any() || !radiationByHour.Any())
-                return _settingsConfig.SolarAnnualProductionKWh;
-
-            double pr = PerformanceRatio(solarByQuarter.Values.Sum(), radiationByHour, kWp);
-
-            if (pr <= 0 || pr > 1.0)
-                return _settingsConfig.SolarAnnualProductionKWh;
-
-            // Forecast annual production using KNMI norms.
-            double forecast = 0.0;
-            foreach (var (month, norm) in knmiNorms)
-            {
-                double hoursInMonth = DateTime.DaysInMonth(2001, month) * 24.0; // non-leap year
-                forecast += norm / 1000.0 * kWp * hoursInMonth * pr;
-            }
-
-            // Blend with configured value when less than 3 months of data available.
-            double measuredMonths = solarByQuarter.Keys
-                .Select(t => new { t.Year, t.Month })
-                .Distinct()
-                .Count();
-
-            if (measuredMonths < 3 && _settingsConfig.SolarAnnualProductionKWh > 0)
-            {
-                double blend = measuredMonths / 3.0;
-                forecast = forecast * blend +
-                           _settingsConfig.SolarAnnualProductionKWh * (1.0 - blend);
-            }
-
-            return Math.Round(forecast, 0);
-        }
+        // A longer gap in the meter readings says nothing about a single quarter.
+        private static readonly TimeSpan MaxMeterGap = TimeSpan.FromHours(1);
 
         /// <summary>
-        /// Seasonal averages walk the data month by month with database round trips per month, so
-        /// on a year and a half of history that is dozens of queries — while the answer is a set of
-        /// historical monthly averages that barely moves within a day. Cached per (start, end) day.
+        /// Yearly savings of solar and battery together: what the consumption of the last twelve full months
+        /// would have cost without them, minus what the meter says it cost, at today's tariffs.
         /// </summary>
-        private static readonly TimeSpan SeasonalCacheTime = TimeSpan.FromHours(6);
-
-        private readonly Dictionary<string, (DateTime BuiltAt, Dictionary<int, double> Values)> _seasonalCache = new();
-
-        private bool TryGetSeasonal(string key, out Dictionary<int, double> values)
+        private async Task<double> GetAnnualSystemSavingsAsync(DateTime now)
         {
-            values = new Dictionary<int, double>();
+            var to = now.MonthStart();
+            var from = to.AddYears(-1);
 
-            lock (_seasonalCache)
-            {
-                if (!_seasonalCache.TryGetValue(key, out var entry)) return false;
-                if (_timeZoneService.Now - entry.BuiltAt > SeasonalCacheTime) return false;
+            var flowsTask = Task.Run(() => _quarterlyFactsService.GetFlowsAsync(from, to.AddTicks(-1), MaxMeterGap));
+            var consumptionTask = Task.Run(() => _quarterlyFactsService.GetConsumptionByQuarterAsync(from, to.AddTicks(-1)));
+            await Task.WhenAll(flowsTask, consumptionTask);
 
-                values = entry.Values;
-                return true;
-            }
-        }
+            var consumption = consumptionTask.Result;
+            var flows = flowsTask.Result.Where(f => consumption.ContainsKey(f.Time)).ToList();
+            var prices = await _calculationService.CalculateEnergyPricesAtTariffAsync(flows.Select(f => f.Time), now) ?? new();
 
-        private void StoreSeasonal(string key, Dictionary<int, double> values)
-        {
-            lock (_seasonalCache)
-                _seasonalCache[key] = (_timeZoneService.Now, values);
-        }
-
-        private async Task<Dictionary<int, double>> BuildSeasonalSolarSavingsAsync(
-            DateTime dataStart, DateTime dataEnd)
-        {
-            var cacheKey = $"solar:{dataStart:yyyy-MM-dd}:{dataEnd:yyyy-MM-dd}";
-
-            if (TryGetSeasonal(cacheKey, out var cached))
-                return cached;
-
-            var allMonthly = new Dictionary<int, List<double>>();
-            var current = dataStart.MonthStart();
-
-            // Determine where QuarterlyMeasurements start.
-            var firstMeasurement = await _measurementDataService.Get(async set =>
-                await Task.FromResult(set.OrderBy(m => m.Time).FirstOrDefault()));
-            var measurementStart = firstMeasurement?.Time ?? dataEnd;
-
-            while (current <= dataEnd)
-            {
-                var monthEnd = new DateTime(Math.Min(current.AddMonths(1).AddTicks(-1).Ticks, dataEnd.Ticks));
-                int month = current.Month;
-                double monthlySaving = 0.0;
-
-                if (current < measurementStart)
-                {
-                    // ── EnergyHistory period ──────────────────────────────────
-                    // Use net export revenue as solar savings proxy.
-                    // Net export = produced - consumed (negative = net import = cost).
-                    var histories = await _energyHistoryDataService.GetList(async set =>
-                        await Task.FromResult(set
-                            .Where(h => h.Time >= current && h.Time < monthEnd)
-                            .OrderBy(h => h.Time)
-                            .ToList()));
-
-                    if (histories.Count >= 2)
-                    {
-                        var intervals = QuarterlyFactsService.GridIntervals(histories).ToList();
-                        double exportWh = intervals.Sum(i => i.ExportWh);
-                        double importWh = intervals.Sum(i => i.ImportWh);
-
-                        // Estimate average prices from EPEXPrices via CalculationService.
-                        // Use a fixed estimate of 0.25 EUR/kWh buy, 0.08 EUR/kWh sell
-                        // for the historical period (before dynamic pricing was tracked).
-                        const double historicalBuyEur = 0.25;
-                        const double historicalSellEur = 0.08;
-
-                        // Export revenue + import savings (self-consumption proxy).
-                        double netExportKWh = Math.Max(0, exportWh / 1000.0);
-                        double selfConsumedProxy = Math.Max(0, (exportWh - importWh) / 1000.0);
-
-                        monthlySaving = netExportKWh * historicalSellEur
-                                      + Math.Max(0, selfConsumedProxy) * historicalBuyEur;
-                    }
-                }
-                else
-                {
-                    // ── QuarterlyMeasurements period ─────────────────────────
-                    var measurements = await GetMeasurementsAsync(current, monthEnd);
-
-                    double exportRevenue = measurements
-                        .Where(m => m.BatteryPowerWatts > 0)
-                        .Sum(m => m.DischargeValueEur);
-
-                    double solarKWh = await GetSolarProductionKWhAsync(current, monthEnd);
-                    double avgBuyPrice = measurements.Any()
-                        ? measurements.Average(m => m.BuyingPriceEur)
-                        : 0.0;
-
-                    monthlySaving = exportRevenue + solarKWh * avgBuyPrice;
-                }
-
-                if (!allMonthly.ContainsKey(month))
-                    allMonthly[month] = new List<double>();
-
-                allMonthly[month].Add(monthlySaving);
-                current = current.AddMonths(1);
-            }
-
-            var result = new Dictionary<int, double>();
-            double overallAvg = allMonthly.Values.SelectMany(v => v).DefaultIfEmpty(0).Average();
-
-            for (int m = 1; m <= 12; m++)
-                result[m] = allMonthly.ContainsKey(m) ? allMonthly[m].Average() : overallAvg;
-
-            // ── Scale using forecasted annual production ──────────────────────
-            // Uses measured PR + KNMI radiation norms to forecast annual production.
-            // Falls back to SolarAnnualProductionKWh from config when insufficient data.
-            double knownAnnualKWh = await ForecastAnnualSolarProductionKWhAsync();
-
-            if (knownAnnualKWh > 0)
-            {
-                var recentMeasurements = await GetMeasurementsAsync(measurementStart, dataEnd);
-                double measuredMonths = recentMeasurements
-                    .Select(m => new { m.Time.Year, m.Time.Month })
-                    .Distinct()
-                    .Count();
-
-                if (measuredMonths < 6)
-                {
-                    double avgBuy = recentMeasurements.Any(m => m.BuyingPriceEur > 0)
-                        ? recentMeasurements.Average(m => m.BuyingPriceEur)
-                        : 0.27;
-
-                    double measuredAnnualKWh = result.Values.Sum() / Math.Max(avgBuy, 0.01);
-
-                    if (measuredAnnualKWh > 0)
-                    {
-                        double scaleFactor = knownAnnualKWh / measuredAnnualKWh;
-                        double blend = 1.0 - (measuredMonths / 6.0);
-                        double effectiveFactor = 1.0 + (scaleFactor - 1.0) * blend;
-
-                        for (int m = 1; m <= 12; m++)
-                            result[m] *= effectiveFactor;
-                    }
-                }
-            }
-
-            StoreSeasonal(cacheKey, result);
-
-            return result;
-        }
-
-        private async Task<Dictionary<int, double>> BuildSeasonalArbitrageSavingsAsync(
-            DateTime dataStart, DateTime dataEnd)
-        {
-            var cacheKey = $"arbitrage:{dataStart:yyyy-MM-dd}:{dataEnd:yyyy-MM-dd}";
-
-            if (TryGetSeasonal(cacheKey, out var cached))
-                return cached;
-
-            // Arbitrage savings can only be measured from QuarterlyMeasurements —
-            // EnergyHistory has no battery data. Starting from dataStart (which may
-            // include the EnergyHistory period) would dilute the average with zero months.
-            var firstMeasurement = await _measurementDataService.Get(async set =>
-                await Task.FromResult(set.OrderBy(m => m.Time).FirstOrDefault()));
-
-            var arbitrageStart = firstMeasurement?.Time ?? dataEnd;
-            var current = arbitrageStart.MonthStart();
-
-            var allMonthly = new Dictionary<int, List<double>>();
-
-            while (current <= dataEnd)
-            {
-                var clampedEnd = Math.Min(current.AddMonths(1).AddTicks(-1).Ticks, dataEnd.Ticks);
-                var measurements = await GetMeasurementsAsync(current, new DateTime(clampedEnd));
-
-                // Use BatteryPowerWatts directly — not BatteryMode — because in
-                // ZeroNetHome mode the battery also discharges (positive watts) but
-                // the mode is ZeroNetHome, not Discharging.
-                // Arbitrage value across all discharge (Discharging + ZeroNetHome):
-                // self-use valued at avoided buy price, export at sell price.
-                double revenue = measurements
-                    .Where(m => m.BatteryPowerWatts > 0)
-                    .Sum(m => m.DischargeValueEur);
-
-                // Same convention on the cost side: every quarter the battery charged, not just
-                // the ones planned as Charging. Filtering on BatteryMode == Charging dropped all
-                // ZeroNetHome charging from the cost while the revenue above still counted
-                // ZeroNetHome discharge, which flattered the result. Only the grid-fed part is
-                // paid for — solar-fed charging is free.
-                double cost = measurements
-                    .Where(m => m.BatteryPowerWatts < 0)
-                    .Sum(m => m.GridChargeCostEur);
-
-                int month = current.Month;
-                if (!allMonthly.ContainsKey(month))
-                    allMonthly[month] = new List<double>();
-
-                allMonthly[month].Add(revenue - cost);
-                current = current.AddMonths(1);
-            }
-
-            var result = new Dictionary<int, double>();
-            double overallAvg = allMonthly.Values.SelectMany(v => v).DefaultIfEmpty(0).Average();
-
-            for (int m = 1; m <= 12; m++)
-                result[m] = allMonthly.ContainsKey(m) ? allMonthly[m].Average() : overallAvg;
-
-            // When less than 6 months of data available, simulate annual arbitrage
-            // using historical EPEX prices and measured battery behaviour.
-            if (allMonthly.Count < 6)
-            {
-                var simulated = await SimulateAnnualArbitrageAsync(arbitrageStart, dataEnd);
-                if (simulated != null)
-                {
-                    StoreSeasonal(cacheKey, simulated);
-                    return simulated;
-                }
-            }
-
-            StoreSeasonal(cacheKey, result);
-
-            return result;
-        }
-
-        /// <summary>
-        /// Simulates annual arbitrage savings using historical EPEX prices and
-        /// measured battery behaviour (charge/discharge power and frequency).
-        ///
-        /// Strategy: each day, charge during the cheapest 25% of quarter-hours
-        /// and discharge during the most expensive 25%, using the measured average
-        /// power levels and round-trip efficiency from QuarterlyMeasurements.
-        ///
-        /// Returns a per-month savings dictionary, or null when insufficient data.
-        /// </summary>
-        private async Task<Dictionary<int, double>?> SimulateAnnualArbitrageAsync(
-            DateTime measurementStart, DateTime dataEnd)
-        {
-            var measurements = await GetMeasurementsAsync(measurementStart, dataEnd);
-            if (!measurements.Any()) return null;
-
-            var discharging = measurements.Where(m => m.BatteryPowerWatts > 0).ToList();
-            var charging = measurements.Where(m => m.BatteryPowerWatts < 0).ToList();
-
-            if (!discharging.Any() || !charging.Any()) return null;
-
-            double avgDischargeW = discharging.Average(m => m.BatteryPowerWatts);
-            double avgChargeW = charging.Average(m => Math.Abs(m.BatteryPowerWatts));
-            double totalDays = Math.Max(1, (dataEnd - measurementStart).TotalDays);
-            double dischPerDay = discharging.Count / totalDays;
-            double chargPerDay = charging.Count / totalDays;
-
-            // Load EPEX prices for arbitrage simulation.
-            var epexFrom = dataEnd.AddYears(-1);
-            var epexPrices = await _epexDataService.GetList(async set =>
-            {
-                var result = set
-                    .Where(p => p.Time >= epexFrom && p.Time < dataEnd && p.Price.HasValue)
-                    .OrderBy(p => p.Time)
-                    .ToList();
-                return await Task.FromResult(result);
-            });
-
-            if (!epexPrices.Any()) return null;
-
-            double avgSellPrice = measurements.Where(m => m.SellingPriceEur > 0).Any()
-                ? measurements.Where(m => m.SellingPriceEur > 0).Average(m => m.SellingPriceEur)
-                : 0.20;
-            double avgBuyPrice = measurements.Where(m => m.BuyingPriceEur > 0).Any()
-                ? measurements.Where(m => m.BuyingPriceEur > 0).Average(m => m.BuyingPriceEur)
-                : 0.27;
-
-            // Overall average EPEX price for seasonal ratio calculation.
-            double overallEpexAvg = epexPrices.Any() ? epexPrices.Average(p => p.Price!.Value) : 0.15;
-
-            var result = new Dictionary<int, double>();
-
-            for (int month = 1; month <= 12; month++)
-            {
-                var monthPrices = epexPrices
-                    .Where(p => p.Time.Month == month)
-                    .Select(p => p.Price!.Value)
-                    .OrderBy(p => p)
-                    .ToList();
-
-                if (!monthPrices.Any())
-                {
-                    result[month] = 0.0;
-                    continue;
-                }
-
-                int n = monthPrices.Count;
-                double cheapRatio = monthPrices.Take(n / 4).Average() / overallEpexAvg;
-                double expensiveRatio = monthPrices.Skip(3 * n / 4).Average() / overallEpexAvg;
-
-                // Scale measured prices by seasonal EPEX ratio for this month.
-                double effectiveSell = avgSellPrice * expensiveRatio;
-                double effectiveBuy = avgBuyPrice * cheapRatio;
-
-                int daysInMonth = DateTime.DaysInMonth(dataEnd.Year, month);
-                double chargedKWh = chargPerDay * daysInMonth * Units.QuarterKWh(avgChargeW);
-                double dischargedKWh = dischPerDay * daysInMonth * Units.QuarterKWh(avgDischargeW);
-
-                double arbitrageRevenue = dischargedKWh * Math.Max(effectiveSell, effectiveBuy);
-                double arbitrageCost = chargedKWh * Math.Max(0, effectiveBuy);
-
-                result[month] = arbitrageRevenue - arbitrageCost;
-            }
-
-            return result;
+            return EnergyCalculator.AnnualSavings(flows
+                .Where(f => prices.ContainsKey(f.Time))
+                .Select(f => (f.Time, EnergyCalculator.Savings(Units.QuarterKWh(consumption[f.Time]), f.Flow, prices[f.Time], f.RefundableKWh))));
         }
 
         private async Task<DateTime> GetEarliestDataDateAsync()
@@ -979,8 +622,7 @@ namespace SessyController.Services
                 if (solarKWh <= 0) continue;
 
                 // Solar self-consumed = solar minus what went to the grid directly
-                double solarToGrid = Math.Max(0, m.GridExportKWh - (m.BatteryPowerWatts > 0 ? Units.QuarterKWh(m.BatteryPowerWatts) : 0));
-                selfConsumed += Math.Max(0, solarKWh - solarToGrid);
+                selfConsumed += Math.Max(0, solarKWh - m.Flow.SolarExportKWh);
             }
 
             stats.SelfConsumedSolarKWh = Math.Min(selfConsumed, stats.TotalSolarProductionKWh);
@@ -1076,35 +718,13 @@ namespace SessyController.Services
             if (!measurements.Any())
                 return;
 
-            // Use BatteryPowerWatts directly — not BatteryMode — because in
-            // ZeroNetHome mode the battery also charges/discharges but the mode
-            // is ZeroNetHome, not Charging/Discharging.
+            // Cost and baseline over the same quarters: those with a measured consumption.
+            var measured = measurements.Where(m => m.HasConsumption).ToList();
+            stats.ActualEnergyCostEur = measured.Sum(m => m.CostEur);
+            stats.BaselineEnergyCostEur = measured.Sum(m => m.ConsumptionKWh * m.BuyingPriceEur);
 
-            // Charging cost: only the part of the charge actually drawn from the grid.
-            // Charging fed by solar surplus costs nothing — see MeasurementView.GridChargeCostEur.
-            double chargingCostEur = measurements
-                .Where(m => m.BatteryPowerWatts < 0)
-                .Sum(m => m.GridChargeCostEur);
-
-            // Import cost: energy bought for household consumption (excluding charging).
-            double importCostEur = measurements
-                .Sum(m => m.BuyingPriceEur * m.GridImportKWh) - chargingCostEur;
-
-            // Export revenue: only energy actually sold to grid (at sell price).
-            // NZH self-use is already reflected in lower GridImportWh, so it must NOT
-            // be added here or the avoided import would be counted twice.
-            stats.GridExportRevenueEur = measurements
-                .Where(m => m.BatteryPowerWatts > 0)
-                .Sum(m => Math.Min(m.GridExportKWh, m.BatteryDischargedKWh) * m.SellingPriceEur);
-
-            stats.ActualEnergyCostEur = importCostEur + chargingCostEur - stats.GridExportRevenueEur;
-
-            // Arbitrage profit: the battery's full economic value — self-use valued at
-            // avoided buy price, export at sell price — minus the cost of charging it.
-            double dischargeValueEur = measurements
-                .Where(m => m.BatteryPowerWatts > 0)
-                .Sum(m => m.DischargeValueEur);
-            stats.ArbitrageProfitEur = dischargeValueEur - chargingCostEur;
+            stats.GridExportRevenueEur = measurements.Sum(m => m.ExportRevenueEur);
+            stats.ArbitrageProfitEur = measurements.Sum(m => m.ArbitrageValueEur);
 
             // Planned arbitrage profit from MILP — sum of PlannedRevenueEur per quarter.
             stats.PlannedArbitrageProfitEur = measurements
@@ -1123,9 +743,6 @@ namespace SessyController.Services
                 ? measurements.Where(m => m.GridExportWh > 0)
                     .Sum(m => m.SellingPriceEur * m.GridExportKWh) / totalExportKWh
                 : measurements.Average(m => m.SellingPriceEur);
-
-            stats.BaselineEnergyCostEur =
-                stats.TotalConsumptionKWh * stats.WeightedAvgBuyPriceEurPerKWh;
         }
 
         // ── Data access ──────────────────────────────────────────────────────
@@ -1136,12 +753,12 @@ namespace SessyController.Services
         /// Calculation order (enforcing the design rules in DashboardStatistics):
         ///   1. Resolve heat pump electricity price (needs measurements)
         ///   2. Resolve gas price (needs Enever history)
-        ///   3. Build seasonal savings averages (needs all historical measurements)
-        ///   4. Build investment/ROI statistics (uses seasonal averages)
+        ///   3. Annual savings (last twelve full months at today's tariffs)
+        ///   4. Build investment/ROI statistics (uses the annual savings)
         ///   5. Build period statistics (uses selected period measurements only)
         ///   6. Assemble DashboardStatistics from steps 1–5
         ///
-        /// Annual savings always come from seasonal averages (step 3).
+        /// Annual savings always come from step 3.
         /// Period savings always come from period measurements (step 5).
         /// These two values are never mixed or interchanged.
         /// </summary>
@@ -1185,8 +802,7 @@ namespace SessyController.Services
             // one after the other (Task.Run: the SQLite provider works synchronously).
             var dataStart = await GetEarliestDataDateAsync();
 
-            var solarSavingsTask = Task.Run(() => BuildSeasonalSolarSavingsAsync(dataStart, now));
-            var arbitrageSavingsTask = Task.Run(() => BuildSeasonalArbitrageSavingsAsync(dataStart, now));
+            var annualSavingsTask = Task.Run(() => GetAnnualSystemSavingsAsync(now));
             var periodStatsTask = Task.Run(() => GetEnergyStatisticsAsync(start, end));
             var arbitrageTrendsTask = Task.Run(() => GetDailyArbitrageTrendsAsync(start, end));
             var planVsActualPointsTask = Task.Run(() => BuildPlanVsActualChartPointsAsync(now));
@@ -1194,9 +810,8 @@ namespace SessyController.Services
             var planTask = Task.Run(() => _milpService.GetPlanStatisticsAsync(now, _hardwareStatusService.CurrentSocWh));
             var solarHealthTask = Task.Run(() => GetSolarHealthAsync(dataStart, now));
 
-            // ── Step 3: Seasonal savings averages ─────────────────────────────
-            double energySystemAnnualSavings = (await solarSavingsTask).Values.Sum()
-                                             + (await arbitrageSavingsTask).Values.Sum();
+            // ── Step 3: Annual savings ────────────────────────────────────────
+            double energySystemAnnualSavings = await annualSavingsTask;
             double heatPumpAnnualSavings = heatPumpStats.NetAnnualSavingsEur;
 
             // ── Step 4: ROI statistics ────────────────────────────────────────
@@ -1297,7 +912,7 @@ namespace SessyController.Services
             var prices = await _calculationService.CalculateEnergyPricesBatchAsync((times ?? new()).Select(p => p.Time));
 
             return prices.Where(kv => kv.Value.Selling < 0.0)
-                         .Select(kv => new DateTime(kv.Key.Year, kv.Key.Month, kv.Key.Day, kv.Key.Hour, 0, 0)).ToHashSet();
+                         .Select(kv => kv.Key.DateHour()).ToHashSet();
         }
 
         private Task<Dictionary<DateTime, double>> GetSolarByQuarterAsync(DateTime start, DateTime end)

@@ -12,7 +12,6 @@
   <data name="Longitude" xml:space="preserve"><value>Lengtegraad</value></data>
   <data name="Timezone" xml:space="preserve"><value>Tijdzone</value></data>
   <data name="Solar" xml:space="preserve"><value>Zon</value></data>
-  <data name="Annual production (kWh)" xml:space="preserve"><value>Jaaropbrengst (kWh)</value></data>
   <data name="Battery control" xml:space="preserve"><value>Batterijaansturing</value></data>
   <data name="Optimization strategy" xml:space="preserve"><value>Optimalisatiestrategie</value></data>
   <data name="Battery control method" xml:space="preserve"><value>Aansturingsmethode batterij</value></data>
@@ -846,7 +845,6 @@
   <data name="Control method" xml:space="preserve"><value>Aansturingsmethode</value></data>
   <data name="Setpoint per battery" xml:space="preserve"><value>Setpoint per batterij</value></data>
   <data name="P1 grid target" xml:space="preserve"><value>P1-netdoel</value></data>
-  <data name="Annual solar production" xml:space="preserve"><value>Jaaropbrengst zon</value></data>
   <data name="Valid from" xml:space="preserve"><value>Geldig vanaf</value></data>
   <data name="€ {0:F5}/kWh" xml:space="preserve"><value>€ {0:F5}/kWh</value></data>
   <data name="Return delivery costs" xml:space="preserve"><value>Terugleverkosten</value></data>

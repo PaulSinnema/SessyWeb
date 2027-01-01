@@ -1,4 +1,7 @@
-﻿using SessyController.Services.Optimization;
+﻿using SessyController.Services;
+using SessyController.Services.Items;
+using SessyController.Services.Optimization;
+using SessyData.Model;
 using Xunit;
 
 namespace SessyTests.Services
@@ -138,6 +141,71 @@ namespace SessyTests.Services
             var plan = Solve(StockExport(), initialSocKWh: 5.0, stockGridShare: 0.0);
 
             Assert.True(Discharged(plan) < 0.01, $"returned {Discharged(plan):F2} kWh of solar stock");
+        }
+
+        /// <summary>Market prices and house load of 2 January 2027, 14:00-24:00.</summary>
+        private static readonly double[] EveningMarket =
+        [
+            0.116, 0.127, 0.135, 0.148, 0.139, 0.150, 0.152, 0.159, 0.154, 0.162, 0.162, 0.164, 0.167, 0.169, 0.170, 0.171, 0.169, 0.169, 0.168, 0.167,
+            0.170, 0.170, 0.167, 0.166, 0.164, 0.162, 0.160, 0.154, 0.153, 0.152, 0.150, 0.144, 0.152, 0.150, 0.150, 0.146, 0.145, 0.140, 0.131, 0.114
+        ];
+
+        private static readonly double[] EveningLoadWh =
+        [
+            101, 76, 73, 103, 88, 102, 134, 191, 203, 325, 325, 359, 286, 243, 243, 216, 243, 243, 246, 286,
+            224, 224, 224, 224, 233, 233, 233, 233, 226, 226, 226, 226, 236, 236, 236, 236, 220, 220, 220, 220
+        ];
+
+        private static readonly SupplierTerms Frank = new()
+        {
+            PurchaseCompensation = 0.015, ReturnDeliveryCompensation = -0.01504, BatteryTaxCorrection = true, BonusIncludesCompensation = false
+        };
+
+        private static readonly SupplierTerms Zonneplan = new()
+        {
+            PurchaseCompensation = 0.01653, ReturnDeliveryCompensation = -0.01653, SolarBonusPercentage = 10.0,
+            BatteryTaxCorrection = true, ReturnCompensationDaylightOnly = true
+        };
+
+        /// <summary>kWh the battery returns to the grid that evening, with a full, mostly grid-charged store.</summary>
+        private static double EveningExportKWh(SupplierTerms supplier, bool taxCorrection)
+        {
+            var taxes = new Taxes { EnergyTax = 0.088, ValueAddedTax = 21.0, Netting = false };
+            var start = new DateTime(2027, 1, 2, 14, 0, 0);
+            var prices = EveningMarket.Select((market, i) =>
+            {
+                var time = start.AddMinutes(15 * i);
+                bool daylight = time.TimeOfDay < new TimeSpan(16, 38, 0);
+                var price = EnergyCalculator.Prices(taxes, supplier, market, daylight);
+
+                return new PricePoint(time, price.Buying, price.Selling, EveningLoadWh[i], 0.0,
+                    BatterySellEurPerKWh: price.BatterySelling, StorageTaxRefundEurPerKWh: taxCorrection ? price.StorageTaxRefund : 0.0);
+            }).ToList();
+
+            // Measured curve: covering the house at 900 W loses some 30 %, full power 9 %.
+            var spec = new BatterySpec(16.2, 14.8, 6.0, 5.1, 0.92, 0.91, Efficiency: new EfficiencyCurve(0.931, 0.167, 0.958, 0.229, 388));
+            var options = new SessyOptions(15, 0.0, FutureValueDiscountPerHour: 0.003, ReservationPriceEurPerKWh: 0.211,
+                AllowCarryForward: true, StockGridShare: 0.83);
+            var bounds = prices.Select(p => new SocBound(p.Start, 0.162, 16.2)).ToList();
+
+            var plan = BatteryGreedyPlanner.Solve(prices, spec, options, bounds)!;
+
+            return plan.Plan.Select((p, i) => Math.Max(0.0, p.DischargeKW * 0.25 - EveningLoadWh[i] / 1000.0)).Sum();
+        }
+
+        [Fact]
+        public void Evening_peak_sells_grid_stock_when_the_supplier_refunds_the_tax()
+        {
+            // Full power with the refund beats covering the house at low power all evening.
+            Assert.True(EveningExportKWh(Frank, taxCorrection: true) > 5.0, $"Frank {EveningExportKWh(Frank, true):F2} kWh");
+            Assert.True(EveningExportKWh(Zonneplan, taxCorrection: true) > 5.0, $"Zonneplan {EveningExportKWh(Zonneplan, true):F2} kWh");
+        }
+
+        [Fact]
+        public void Evening_peak_is_kept_when_the_supplier_does_not_refund_the_tax()
+        {
+            Assert.True(EveningExportKWh(Frank, taxCorrection: false) < 0.5, $"Frank {EveningExportKWh(Frank, false):F2} kWh");
+            Assert.True(EveningExportKWh(Zonneplan, taxCorrection: false) < 0.5, $"Zonneplan {EveningExportKWh(Zonneplan, false):F2} kWh");
         }
 
         [Fact]

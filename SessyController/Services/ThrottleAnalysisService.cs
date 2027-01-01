@@ -126,10 +126,10 @@ namespace SessyController.Services
         {
             var fetchFrom = from > DateTime.MinValue.AddMinutes(15) ? from.AddMinutes(-15) : from;
 
-            var measurements = await _measurementDataService.GetList(async set =>
+            var measurements = QuarterlyFactsService.NewestPerQuarter(await _measurementDataService.GetList(async set =>
                 await Task.FromResult(set
                     .Where(m => m.Time >= fetchFrom && m.Time <= now)
-                    .ToList()));
+                    .ToList())));
 
             var plans = await _plannedQuarterDataService.GetList(async set =>
                 await Task.FromResult(set
@@ -314,10 +314,10 @@ namespace SessyController.Services
         {
             var historyStart = now.AddDays(-TaperHistoryDays);
 
-            var measurements = await _measurementDataService.GetList(async set =>
+            var measurements = QuarterlyFactsService.NewestPerQuarter(await _measurementDataService.GetList(async set =>
                 await Task.FromResult(set
                     .Where(m => m.Time >= historyStart && m.Time <= now && m.BatteryMode == Modes.Discharging)
-                    .ToList()));
+                    .ToList())));
 
             var foreignQuarters = await LoadForeignQuartersAsync(historyStart, now).ConfigureAwait(false);
 
@@ -647,10 +647,10 @@ namespace SessyController.Services
         {
             var historyStart = now.AddDays(-TaperHistoryDays);
 
-            var measurements = await _measurementDataService.GetList(async set =>
+            var measurements = QuarterlyFactsService.NewestPerQuarter(await _measurementDataService.GetList(async set =>
                 await Task.FromResult(set
                     .Where(m => m.Time >= historyStart && m.Time <= now && m.BatteryMode == Modes.Charging)
-                    .ToList()));
+                    .ToList())));
 
             var foreignQuarters = await LoadForeignQuartersAsync(historyStart, now).ConfigureAwait(false);
 
@@ -970,8 +970,8 @@ namespace SessyController.Services
                     .Where(p => p.Time >= historyStart && p.Time <= now && p.PlannedUnthrottledPowerW != 0.0)
                     .ToList()));
 
-            var measurements = await _measurementDataService.GetList(async set =>
-                await Task.FromResult(set.Where(m => m.Time >= historyStart && m.Time <= now).ToList()));
+            var measurements = QuarterlyFactsService.NewestPerQuarter(await _measurementDataService.GetList(async set =>
+                await Task.FromResult(set.Where(m => m.Time >= historyStart && m.Time <= now).ToList())));
 
             // Reaches back an extra 48 hours so the oldest sample still has a full window.
             var consumptions = await _consumptionDataService.GetList(async set =>

@@ -52,6 +52,11 @@ namespace SessyController.Services.Items
         // ── Prices (EPEXPrices + Taxes) ──────────────────────────────────────
         public double BuyingPriceEur { get; init; }
         public double SellingPriceEur { get; init; }
+        public double BatterySellingPriceEur { get; init; }
+        public double StorageTaxRefundEur { get; init; }
+
+        /// <summary>Battery export (kWh) that was charged from the grid and so earns the storage tax refund.</summary>
+        public double RefundableKWh { get; init; }
 
         // ── Derived helpers ──────────────────────────────────────────────────
         public double GridImportKWh => GridImportWh / 1000.0;
@@ -68,44 +73,24 @@ namespace SessyController.Services.Items
 
         public double BatteryDischargedKWh => Units.DischargedKWh(BatteryPowerWatts);
 
-        /// <summary>
-        /// Economic value (EUR) of this quarter's battery discharge. Self-consumed energy
-        /// (ZeroNetHome) avoids importing at the buying price, which is worth more than
-        /// exporting at the selling price under net metering. Only the part actually
-        /// exported to the grid is valued at the selling price.
-        /// </summary>
-        public double DischargeValueEur
-        {
-            get
-            {
-                double discharged = BatteryDischargedKWh;
-                if (discharged <= 0.0) return 0.0;
+        /// <summary>Where this quarter's energy came from and went.</summary>
+        public EnergyFlow Flow => EnergyCalculator.FromMeter(GridImportKWh, GridExportKWh, BatteryChargedKWh, BatteryDischargedKWh);
 
-                double exported = Math.Min(GridExportKWh, discharged);
-                double selfUsed = Math.Max(discharged - exported, 0.0);
-                return selfUsed * BuyingPriceEur + exported * SellingPriceEur;
-            }
-        }
+        private EnergyPrice Price => new(BuyingPriceEur, SellingPriceEur, BatterySellingPriceEur, StorageTaxRefundEur);
 
-        /// <summary>
-        /// Cost (EUR) of this quarter's battery charge. Only the part drawn from the grid is
-        /// paid for; a charge covered by solar surplus never crosses the meter and is free.
-        /// Mirror image of <see cref="DischargeValueEur"/> — the two must stay symmetric or
-        /// arbitrage figures gain a bias that has nothing to do with the battery.
-        /// </summary>
-        public double GridChargeCostEur
-        {
-            get
-            {
-                double charged = BatteryChargedKWh;
-                if (charged <= 0.0) return 0.0;
+        /// <summary>Value (EUR) of the battery discharge, see EnergyCalculator.DischargeValue.</summary>
+        public double DischargeValueEur => EnergyCalculator.DischargeValue(Flow, Price, RefundableKWh);
 
-                double fromGrid = Math.Min(GridImportKWh, charged);
-                return fromGrid * BuyingPriceEur;
-            }
-        }
+        /// <summary>Cost (EUR) of the battery charge: only the part from the grid.</summary>
+        public double GridChargeCostEur => EnergyCalculator.ChargeCost(Flow, BuyingPriceEur);
 
         /// <summary>Net arbitrage value (EUR): discharge value minus grid-charge cost.</summary>
         public double ArbitrageValueEur => DischargeValueEur - GridChargeCostEur;
+
+        /// <summary>What this quarter cost at the meter (EUR), export and storage tax refund deducted.</summary>
+        public double CostEur => EnergyCalculator.Cost(Flow, Price, RefundableKWh);
+
+        /// <summary>What the export earned (EUR), storage tax refund included.</summary>
+        public double ExportRevenueEur => EnergyCalculator.ExportRevenue(Flow, Price, RefundableKWh);
     }
 }

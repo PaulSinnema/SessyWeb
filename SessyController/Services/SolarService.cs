@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.Options;
+using SessyCommon;
 using SessyCommon.Configurations;
 using SessyCommon.Extensions;
 using SessyCommon.Services;
@@ -194,9 +195,7 @@ namespace SessyController.Services
                     .Where(m => m.Time >= from && m.Time < to)
                     .ToList()));
 
-            var measuredByQuarter = measurements
-                .GroupBy(m => m.Time)
-                .ToDictionary(g => g.Key, g => g.Sum(m => m.SolarProductionKWh));
+            var measuredByQuarter = EnergyCalculator.SolarByQuarter(measurements);
 
             foreach (var qi in hourlyInfos.Where(q => q.Time < to))
             {
@@ -394,7 +393,7 @@ namespace SessyController.Services
             // Group realized measurements by hour (floor to whole hour) and sum all quarters.
             // SolarData has hourly resolution; InverterMeasurements has 15-minute resolution.
             var realizedByHour = realizedList
-                .GroupBy(m => m.Time.AddMinutes(-(m.Time.Minute % 60)).AddSeconds(-m.Time.Second))
+                .GroupBy(m => m.Time.DateHour())
                 .ToDictionary(g => g.Key, g => g.Sum(m => m.SolarProductionKWh));
 
             var endpointConfigs = _powerSystemsConfig?.Endpoints;
@@ -495,9 +494,9 @@ namespace SessyController.Services
                 return await Task.FromResult(result);
             }).ConfigureAwait(false);
 
-            _inverterMeasurementCache = todayMeasurements
-                .GroupBy(m => m.Time)
-                .ToDictionary(g => g.Key, g => g.First().SolarProductionKWh * 4.0); // kWh → kW per quarter
+            // kWh → kW per quarter
+            _inverterMeasurementCache = EnergyCalculator.SolarByQuarter(todayMeasurements)
+                .ToDictionary(kv => kv.Key, kv => kv.Value / Units.QuarterHours);
 
             // Only the stable historical factor (last N days) is used. The intraday
             // realized/forecast ratio was removed: it reacted to weather forecast errors

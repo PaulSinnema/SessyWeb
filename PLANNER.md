@@ -169,6 +169,10 @@ house:
 | **D** — sell, then buy back | In full when the repurchase is imported, none when it is solar |
 | **C** — carry forward | None: there is no sale inside the horizon |
 
+**In the exact search.** The dynamic-programming candidate keeps the same balance as part of its state:
+how much of the store came from the grid. It therefore sees that selling the evening peak at full power,
+refund included, can beat covering the house for hours at low power, where the inverters lose far more.
+
 **In the comparison of plans.** Each candidate plan is valued with a running balance of grid energy in
 the store. Charging from the grid adds to it, covering the house draws from it first, and only what is
 left can earn the refund on export. So the refund is never overstated. The reported objective includes
@@ -286,7 +290,6 @@ On the **Settings** page, stored in the database, live without a restart.
 | **Self learning enabled** | off | A nightly fit overwrites the future-value discount from your own measurements |
 | **Monthly household consumption** | — | Twelve monthly figures in kWh, the base for the consumption forecast. Wrong here means wrong everywhere downstream |
 | **Latitude / longitude** | — | Sunrise and sunset, which gate every "is it daylight" decision |
-| **Annual solar production** | — | Scales the solar forecast |
 
 ### Fallbacks, used only until enough has been measured
 

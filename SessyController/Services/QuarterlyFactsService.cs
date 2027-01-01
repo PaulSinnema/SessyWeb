@@ -2,11 +2,12 @@ using SessyController.Services.Items;
 using SessyData.Model;
 using SessyData.Services;
 using SessyCommon;
+using SessyCommon.Extensions;
 
 namespace SessyController.Services
 {
-    /// <summary>Grid import and export (Wh) between two consecutive readings of one meter.</summary>
-    public readonly record struct GridInterval(DateTime Start, DateTime End, double ImportWh, double ExportWh);
+    /// <summary>One measured quarter: its energy flow and the battery export that earns the storage tax refund.</summary>
+    public readonly record struct QuarterFlow(DateTime Time, EnergyFlow Flow, double RefundableKWh);
 
     /// <summary>
     /// The one place a measured quarter is assembled. Every reader of measured energy goes through
@@ -18,11 +19,7 @@ namespace SessyController.Services
     ///   battery power/SOC   ← QuarterlyMeasurements
     ///   prices              ← EPEXPrices + Taxes, via CalculationService
     ///
-    /// Before this existed the grid delta was implemented four separate times (the statistics
-    /// service, ChargeCostBasisService, GridPower and a month-boundary variant), two of which
-    /// clamped negative deltas and one of which did not, and household consumption existed twice:
-    /// measured in the Consumption table and re-derived as an energy balance that left the battery
-    /// out altogether, so charging from the grid counted as household load.
+    /// This class loads and joins; every calculation on the result is EnergyCalculator's.
     /// </summary>
     public class QuarterlyFactsService
     {
@@ -51,75 +48,6 @@ namespace SessyController.Services
         // ── Pure helpers ─────────────────────────────────────────────────────
 
         /// <summary>
-        /// Grid import and export in Wh over the interval between two consecutive meter readings.
-        ///
-        /// Both are clamped at zero: the registers only ever count up, so a negative delta means a
-        /// meter reset or a gap in the history, never energy flowing the other way. GridPower used
-        /// to skip that clamp, which turned a reset into revenue on the financial page.
-        /// </summary>
-        public static (double importWh, double exportWh) GridDelta(EnergyHistory previous, EnergyHistory current)
-        {
-            double importWh = (current.ConsumedTariff1 - previous.ConsumedTariff1)
-                            + (current.ConsumedTariff2 - previous.ConsumedTariff2);
-
-            double exportWh = (current.ProducedTariff1 - previous.ProducedTariff1)
-                            + (current.ProducedTariff2 - previous.ProducedTariff2);
-
-            return (Math.Max(0.0, importWh), Math.Max(0.0, exportWh));
-        }
-
-        /// <summary>
-        /// Grid import and export per quarter, keyed on the quarter's START like every other table.
-        /// Readings are handled per meter and then summed; a gap is spread evenly over its quarters.
-        /// </summary>
-        /// <param name="maxInterval">When set, intervals longer than this (gaps) are left out.</param>
-        public static Dictionary<DateTime, (double importWh, double exportWh)> GridDeltas(
-            IEnumerable<EnergyHistory> histories, TimeSpan? maxInterval = null)
-        {
-            var result = new Dictionary<DateTime, (double importWh, double exportWh)>();
-
-            foreach (var interval in GridIntervals(histories))
-            {
-                if (maxInterval.HasValue && interval.End - interval.Start > maxInterval.Value)
-                    continue;
-
-                int quarters = Math.Max(1, (int)Math.Round((interval.End - interval.Start) / Quarter));
-
-                for (int i = 0; i < quarters; i++)
-                {
-                    var time = interval.Start + i * Quarter;
-                    result.TryGetValue(time, out var running);
-                    result[time] = (running.importWh + interval.ImportWh / quarters, running.exportWh + interval.ExportWh / quarters);
-                }
-            }
-
-            return result;
-        }
-
-        /// <summary>
-        /// Every interval between two consecutive readings of the same meter, with its clamped
-        /// import and export. The one place the meter registers are differenced.
-        /// </summary>
-        public static IEnumerable<GridInterval> GridIntervals(IEnumerable<EnergyHistory> histories)
-        {
-            foreach (var perMeter in histories.GroupBy(h => h.MeterId))
-            {
-                EnergyHistory? previous = null;
-
-                foreach (var current in perMeter.OrderBy(h => h.Time))
-                {
-                    if (previous != null)
-                    {
-                        var (importWh, exportWh) = GridDelta(previous, current);
-                        yield return new GridInterval(previous.Time, current.Time, importWh, exportWh);
-                    }
-
-                    previous = current;
-                }
-            }
-        }
-
-        /// <summary>
         /// One row per quarter: QuarterlyMeasurements has duplicates (see GetAsync), keep the highest Id.
         /// </summary>
         public static List<QuarterlyMeasurement> NewestPerQuarter(IEnumerable<QuarterlyMeasurement> rows)
@@ -143,9 +71,10 @@ namespace SessyController.Services
             // The four tables are independent: read them at the same time, each on its own context.
             // Task.Run because the SQLite provider does its work synchronously, so a plain call
             // would run the whole query before the next one even starts.
-            var rowsTask = Task.Run(() => _measurementDataService.GetList(set =>
-                Task.FromResult(set.Where(m => m.Time >= start && m.Time <= end).ToList())));
-            var gridTask = Task.Run(() => GetGridByQuarterAsync(start, end));
+            // The refund needs the grid electricity already in store, so these two start before the window.
+            var flowsStart = RunUpStart(start);
+            var rowsTask = Task.Run(() => GetMeasurementRowsAsync(flowsStart, end));
+            var gridTask = Task.Run(() => GetGridByQuarterAsync(flowsStart, end));
             var solarTask = Task.Run(() => GetSolarByQuarterAsync(start, end));
             var consumptionTask = Task.Run(() => GetConsumptionByQuarterAsync(start, end));
 
@@ -155,7 +84,8 @@ namespace SessyController.Services
             // is gone — a later EF table rebuild took it with it. The production database has 268
             // duplicate quarters as a result, and every one of them counted its battery energy and
             // its consumption twice. Keep the highest Id: that is the most recently written row.
-            var measurements = NewestPerQuarter(await rowsTask);
+            var rows = NewestPerQuarter(await rowsTask);
+            var measurements = rows.Where(m => m.Time >= start).ToList();
 
             // Pricing needs the quarters, and runs while the other reads finish.
             var pricesTask = _calculationService.CalculateEnergyPricesBatchAsync(measurements.Select(m => m.Time));
@@ -163,6 +93,7 @@ namespace SessyController.Services
             await Task.WhenAll(gridTask, solarTask, consumptionTask, pricesTask);
 
             var gridByTime = gridTask.Result;
+            var refundableByTime = BuildFlows(gridByTime, rows).ToDictionary(f => f.Time, f => f.RefundableKWh);
             var solarByTime = solarTask.Result;
             var consumptionByTime = consumptionTask.Result;
             var prices = pricesTask.Result;
@@ -184,13 +115,67 @@ namespace SessyController.Services
                     PlannedRevenueEur = m.PlannedRevenueEur,
                     GridImportWh = grid.importWh,
                     GridExportWh = grid.exportWh,
+                    RefundableKWh = refundableByTime.GetValueOrDefault(m.Time),
                     SolarProductionKWh = solarByTime.TryGetValue(m.Time, out double kwh) ? kwh : 0.0,
                     ConsumptionAverageW = hasConsumption ? consumptionW : 0.0,
                     HasConsumption = hasConsumption,
                     BuyingPriceEur = price?.Buying ?? 0.0,
-                    SellingPriceEur = price?.Selling ?? 0.0
+                    SellingPriceEur = price?.Selling ?? 0.0,
+                    BatterySellingPriceEur = price?.BatterySelling ?? 0.0,
+                    StorageTaxRefundEur = price?.StorageTaxRefund ?? 0.0
                 };
             }).ToList();
+        }
+
+        /// <summary>How far before a window the battery's grid electricity is followed; long enough for a full cycle.</summary>
+        private static readonly TimeSpan RunUp = TimeSpan.FromDays(2);
+
+        private static DateTime RunUpStart(DateTime start) => start > DateTime.MinValue + RunUp ? start - RunUp : start;
+
+        private Task<List<QuarterlyMeasurement>> GetMeasurementRowsAsync(DateTime start, DateTime end)
+            => _measurementDataService.GetList(set => Task.FromResult(set.Where(m => m.Time >= start && m.Time <= end).ToList()));
+
+        /// <summary>
+        /// Every quarter with a meter reading in [start, end]: where its energy came from and went, and how
+        /// much of the battery export earns the storage tax refund. Also covers the time before the battery
+        /// measurements; the battery counts as idle there.
+        /// </summary>
+        /// <param name="maxInterval">When set, longer gaps in the readings are left out instead of spread.</param>
+        public async Task<List<QuarterFlow>> GetFlowsAsync(DateTime start, DateTime end, TimeSpan? maxInterval = null)
+        {
+            var flowsStart = RunUpStart(start);
+            var rowsTask = Task.Run(() => GetMeasurementRowsAsync(flowsStart, end));
+            var gridTask = Task.Run(() => GetGridByQuarterAsync(flowsStart, end, maxInterval));
+
+            await Task.WhenAll(rowsTask, gridTask);
+
+            return BuildFlows(gridTask.Result, NewestPerQuarter(rowsTask.Result)).Where(f => f.Time >= start).ToList();
+        }
+
+        /// <summary>Joins meter and battery per quarter and follows the grid electricity in store through time.</summary>
+        public static List<QuarterFlow> BuildFlows(
+            IReadOnlyDictionary<DateTime, (double importWh, double exportWh)> grid, IEnumerable<QuarterlyMeasurement> measurements)
+        {
+            var batteryByTime = measurements.ToDictionary(m => m.Time);
+            var flows = new List<QuarterFlow>(grid.Count);
+            double gridStockKWh = 0.0;
+
+            foreach (var (time, (importWh, exportWh)) in grid.OrderBy(kv => kv.Key))
+            {
+                batteryByTime.TryGetValue(time, out var battery);
+
+                var flow = EnergyCalculator.FromMeter(importWh / 1000.0, exportWh / 1000.0,
+                    battery?.BatteryChargedKWh ?? 0.0, battery?.BatteryDischargedKWh ?? 0.0);
+                double refundableKWh = EnergyCalculator.Refundable(ref gridStockKWh, flow, 1.0, 1.0);
+
+                // The measured charge takes care of the losses: there is never more grid electricity than that.
+                if (battery?.BatteryStateOfChargeWh > 0.0)
+                    gridStockKWh = Math.Min(gridStockKWh, battery.BatteryStateOfChargeWh / 1000.0);
+
+                flows.Add(new QuarterFlow(time, flow, refundableKWh));
+            }
+
+            return flows;
         }
 
         /// <summary>Grid import and export (Wh) of every quarter that starts in [start, end].</summary>
@@ -204,7 +189,7 @@ namespace SessyController.Services
             var histories = await _energyHistoryDataService.GetList(async set =>
                 await Task.FromResult(set.Where(h => h.Time >= from && h.Time <= to).ToList()));
 
-            return GridDeltas(histories, maxInterval)
+            return EnergyCalculator.GridDeltas(histories, maxInterval)
                 .Where(kv => kv.Key >= start && kv.Key <= end)
                 .ToDictionary(kv => kv.Key, kv => kv.Value);
         }
@@ -218,9 +203,7 @@ namespace SessyController.Services
             var inverterMeasurements = await _inverterMeasurementDataService.GetList(async set =>
                 await Task.FromResult(set.Where(m => m.Time >= start && m.Time <= end).ToList()));
 
-            return inverterMeasurements
-                .GroupBy(m => m.Time)
-                .ToDictionary(g => g.Key, g => g.Sum(m => m.SolarProductionKWh));
+            return EnergyCalculator.SolarByQuarter(inverterMeasurements);
         }
 
         /// <summary>
@@ -234,7 +217,7 @@ namespace SessyController.Services
                 await Task.FromResult(set.Where(c => c.Time >= start && c.Time <= end).ToList()));
 
             return consumption
-                .GroupBy(c => c.Time)
+                .GroupBy(c => c.Time.DateFloorQuarter())
                 .ToDictionary(g => g.Key, g => g.Average(c => c.ConsumptionWh));
         }
 

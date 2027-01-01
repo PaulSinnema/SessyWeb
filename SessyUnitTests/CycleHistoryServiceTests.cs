@@ -19,7 +19,7 @@ namespace SessyTests.Services
                 new EnergyHistory { Time = Day.AddHours(5), MeterId = "P1", ConsumedTariff1 = 9000 }
             };
 
-            var deltas = QuarterlyFactsService.GridDeltas(histories, maxInterval: TimeSpan.FromMinutes(15));
+            var deltas = EnergyCalculator.GridDeltas(histories, maxInterval: TimeSpan.FromMinutes(15));
 
             var delta = Assert.Single(deltas);
             Assert.Equal(Day, delta.Key);
@@ -31,7 +31,7 @@ namespace SessyTests.Services
         {
             // 2000 W house = 0.5 kWh; 0.1 kWh solar; 0.1 kWh import → battery delivered 0.3 kWh.
             var t = Day.AddMinutes(15);
-            var consumption = new Dictionary<DateTime, double> { [t.AddSeconds(29)] = 2000.0 };
+            var consumption = new Dictionary<DateTime, double> { [t] = 2000.0 };
             var solar = new Dictionary<DateTime, double> { [t] = 0.1 };
             var grid = new Dictionary<DateTime, (double, double)> { [t] = (150.0, 50.0), [t.AddMinutes(15)] = (500.0, 0.0) };
 

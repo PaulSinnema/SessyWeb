@@ -1,4 +1,5 @@
-﻿using SessyCommon.Services;
+﻿using SessyCommon;
+using SessyCommon.Services;
 using SessyData.Model;
 using SessyData.Services;
 
@@ -134,7 +135,7 @@ namespace SessyController.Services
             double gap = lastKnown.Value - profile[0];
 
             return profile
-                .Select((p, i) => p + gap * Math.Exp(-(i * 0.25) / decayHours))
+                .Select((p, i) => p + gap * Math.Exp(-(i * Units.QuarterHours) / decayHours))
                 .ToList();
         }
     }

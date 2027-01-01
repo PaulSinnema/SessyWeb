@@ -20,7 +20,7 @@ namespace SessyTests.Services
             // (market + energyTax + purchaseComp) * VAT
             double expected = (Market + EnergyTax + PurchaseComp) * Vat;
 
-            double actual = EnergyPriceCalculator.Calculate(
+            double actual = EnergyCalculator.Calculate(
                 Market, 0.0, EnergyTax, PurchaseComp, Vat, buying: true, netting: true);
 
             Assert.Equal(expected, actual, 6);
@@ -32,7 +32,7 @@ namespace SessyTests.Services
             // Buying build-up is identical regardless of netting.
             double expected = (Market + EnergyTax + PurchaseComp) * Vat;
 
-            double actual = EnergyPriceCalculator.Calculate(
+            double actual = EnergyCalculator.Calculate(
                 Market, 0.0, EnergyTax, PurchaseComp, Vat, buying: true, netting: false);
 
             Assert.Equal(expected, actual, 6);
@@ -44,7 +44,7 @@ namespace SessyTests.Services
             double overhead = 0.02;
             double expected = (Market + overhead + EnergyTax + PurchaseComp) * Vat;
 
-            double actual = EnergyPriceCalculator.Calculate(
+            double actual = EnergyCalculator.Calculate(
                 Market, overhead, EnergyTax, PurchaseComp, Vat, buying: true, netting: true);
 
             Assert.Equal(expected, actual, 6);
@@ -58,7 +58,7 @@ namespace SessyTests.Services
             // (market + energyTax + returnComp) * VAT — returnComp is negative.
             double expected = (Market + EnergyTax + ReturnComp) * Vat;
 
-            double actual = EnergyPriceCalculator.Calculate(
+            double actual = EnergyCalculator.Calculate(
                 Market, 0.0, EnergyTax, ReturnComp, Vat, buying: false, netting: true);
 
             Assert.Equal(expected, actual, 6);
@@ -69,9 +69,9 @@ namespace SessyTests.Services
         {
             // With netting, energy tax and VAT apply on both sides, so selling differs
             // from buying only by the compensation difference.
-            double buy = EnergyPriceCalculator.Calculate(
+            double buy = EnergyCalculator.Calculate(
                 Market, 0.0, EnergyTax, PurchaseComp, Vat, buying: true, netting: true);
-            double sell = EnergyPriceCalculator.Calculate(
+            double sell = EnergyCalculator.Calculate(
                 Market, 0.0, EnergyTax, ReturnComp, Vat, buying: false, netting: true);
 
             double expectedDiff = (PurchaseComp - ReturnComp) * Vat;
@@ -86,7 +86,7 @@ namespace SessyTests.Services
             // From 2027: market price minus return compensation. No tax, no overhead, no VAT.
             double expected = Market + ReturnComp;
 
-            double actual = EnergyPriceCalculator.Calculate(
+            double actual = EnergyCalculator.Calculate(
                 Market, 0.0, EnergyTax, ReturnComp, Vat, buying: false, netting: false);
 
             Assert.Equal(expected, actual, 6);
@@ -96,7 +96,7 @@ namespace SessyTests.Services
         public void Selling_WithoutNetting_IgnoresOverheadAndVat()
         {
             // Overhead and VAT must have no effect on the post-netting feed-in tariff.
-            double withOverhead = EnergyPriceCalculator.Calculate(
+            double withOverhead = EnergyCalculator.Calculate(
                 Market, 0.05, EnergyTax, ReturnComp, Vat, buying: false, netting: false);
 
             Assert.Equal(Market + ReturnComp, withOverhead, 6);
@@ -105,9 +105,9 @@ namespace SessyTests.Services
         [Fact]
         public void Selling_WithoutNetting_LowerThanWithNetting()
         {
-            double withNetting = EnergyPriceCalculator.Calculate(
+            double withNetting = EnergyCalculator.Calculate(
                 Market, 0.0, EnergyTax, ReturnComp, Vat, buying: false, netting: true);
-            double withoutNetting = EnergyPriceCalculator.Calculate(
+            double withoutNetting = EnergyCalculator.Calculate(
                 Market, 0.0, EnergyTax, ReturnComp, Vat, buying: false, netting: false);
 
             Assert.True(withoutNetting < withNetting,
@@ -126,7 +126,7 @@ namespace SessyTests.Services
             double returnComp = 0.02;
             double expected = market + returnComp + 0.01;
 
-            double actual = EnergyPriceCalculator.Calculate(
+            double actual = EnergyCalculator.Calculate(
                 market, 0.0, EnergyTax, returnComp, Vat, buying: false, netting: false,
                 solarBonusPercentage: 10.0, isDaylight: true);
 
@@ -136,9 +136,9 @@ namespace SessyTests.Services
         [Fact]
         public void Selling_SolarBonus_NoEffectOutsideDaylight()
         {
-            double withoutBonus = EnergyPriceCalculator.Calculate(
+            double withoutBonus = EnergyCalculator.Calculate(
                 Market, 0.0, EnergyTax, ReturnComp, Vat, buying: false, netting: true);
-            double atNight = EnergyPriceCalculator.Calculate(
+            double atNight = EnergyCalculator.Calculate(
                 Market, 0.0, EnergyTax, ReturnComp, Vat, buying: false, netting: true,
                 solarBonusPercentage: 10.0, isDaylight: false);
 
@@ -150,9 +150,9 @@ namespace SessyTests.Services
         {
             double negativeMarket = -0.02;
 
-            double withoutBonus = EnergyPriceCalculator.Calculate(
+            double withoutBonus = EnergyCalculator.Calculate(
                 negativeMarket, 0.0, EnergyTax, ReturnComp, Vat, buying: false, netting: true);
-            double withBonus = EnergyPriceCalculator.Calculate(
+            double withBonus = EnergyCalculator.Calculate(
                 negativeMarket, 0.0, EnergyTax, ReturnComp, Vat, buying: false, netting: true,
                 solarBonusPercentage: 10.0, isDaylight: true);
 
@@ -162,9 +162,9 @@ namespace SessyTests.Services
         [Fact]
         public void Buying_SolarBonus_NeverApplies()
         {
-            double withoutBonus = EnergyPriceCalculator.Calculate(
+            double withoutBonus = EnergyCalculator.Calculate(
                 Market, 0.0, EnergyTax, PurchaseComp, Vat, buying: true, netting: true);
-            double withBonusArgs = EnergyPriceCalculator.Calculate(
+            double withBonusArgs = EnergyCalculator.Calculate(
                 Market, 0.0, EnergyTax, PurchaseComp, Vat, buying: true, netting: true,
                 solarBonusPercentage: 10.0, isDaylight: true);
 

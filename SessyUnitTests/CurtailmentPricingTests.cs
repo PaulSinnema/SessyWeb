@@ -11,7 +11,7 @@ namespace SessyTests.Services
     /// Curtailment is only ever triggered by EnergySystemInput.SellingPriceIsNegative — a single
     /// bool. EnergySystemStateMachineTests exercises the state machine against that bool directly.
     /// These tests instead build the selling price the way production does — market price, energy
-    /// tax, return-delivery compensation and VAT, via EnergyPriceCalculator — for both netting=true
+    /// tax, return-delivery compensation and VAT, via EnergyCalculator — for both netting=true
     /// and netting=false, and confirm the resulting sign drives the correct CurtailmentMode.
     ///
     /// The interesting case is netting: with netting, energy tax and VAT are added to the market
@@ -34,9 +34,9 @@ namespace SessyTests.Services
         private readonly EnergySystemStateMachine _sut = new(new NullLogger<EnergySystemStateMachine>());
 
         /// <summary>All-in selling price exactly as CalculationService derives it (see
-        /// EnergyPriceCalculator's own doc comment for the two formulas).</summary>
+        /// EnergyCalculator's own doc comment for the two formulas).</summary>
         private static double SellingPrice(double marketPrice, bool netting) =>
-            EnergyPriceCalculator.Calculate(
+            EnergyCalculator.Calculate(
                 marketPrice, overhead: 0.0, energyTax: EnergyTax, compensation: ReturnComp,
                 vatFactor: Vat, buying: false, netting: netting);
 

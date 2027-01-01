@@ -1,4 +1,5 @@
-﻿using SessyWeb.Pages;
+﻿using SessyController.Services;
+using SessyWeb.Pages;
 using SessyCommon;
 
 using static SessyCommon.ServiceText;
@@ -35,6 +36,14 @@ namespace SessyWeb.Services
         private static string Euro(double v) => $"€{v:0.000}/kWh";
         private static double ChargeKWh(QuarterlyInfoView q) => Units.QuarterKWh(q.PlannedChargePowerW);
         private static double DischargeKWh(QuarterlyInfoView q) => Units.QuarterKWh(q.PlannedDischargePowerW);
+
+        /// <summary>Where the quarter's energy goes, as everywhere else: see EnergyCalculator.</summary>
+        private static EnergyFlow Flow(QuarterlyInfoView q) => EnergyCalculator.FromPlan(ChargeKWh(q), DischargeKWh(q),
+            Units.QuarterKWh(q.EstimatedConsumptionPerQuarterHour) - q.SolarPowerPerQuarterHour);
+
+        /// <summary>What a kWh from the battery earns on the grid, the energy tax refund included.</summary>
+        private static double BatterySell(QuarterlyInfoView q) => q.BatterySellingPriceInclRefund ?? q.BatterySellingPrice;
+
         // PlannedMode ("ZeroNetHome", "HoldReserve") and the display fallback ("Zero net home",
         // "Hold reserve") differ only in spaces and case.
         private static bool Is(QuarterlyInfoView q, string mode) =>
@@ -58,13 +67,13 @@ namespace SessyWeb.Services
             double dischargeKWh = DischargeKWh(q);
 
             var future = all.Where(x => x.Time > q.Time).ToList();
-            double? maxFutureSell = future.Count > 0 ? future.Max(x => x.SellingPrice) : null;
+            double? maxFutureSell = future.Count > 0 ? future.Max(BatterySell) : null;
             double? maxFutureBuy = future.Count > 0 ? future.Max(x => x.BuyingPrice) : null;
             double? minFutureBuy = future.Count > 0 ? future.Min(x => x.BuyingPrice) : null;
 
             int n = all.Count;
             int cheapBuyRank = all.Count(x => x.BuyingPrice < q.BuyingPrice) + 1;
-            int dearSellRank = all.Count(x => x.SellingPrice > q.SellingPrice) + 1;
+            int dearSellRank = all.Count(x => BatterySell(x) > BatterySell(q)) + 1;
 
             // ── Charging from the grid ──
             if (chargeKWh > 0.01 && Is(q, "Charging"))
@@ -81,17 +90,17 @@ namespace SessyWeb.Services
             // ── Discharging / exporting to the grid ──
             if (dischargeKWh > 0.01 && Is(q, "Discharging"))
             {
-                if (q.SellingPrice < 0.0)
+                if (BatterySell(q) < 0.0)
                     return new QuarterWhy(
                         Tx("Discharging to cover the house — not exported, because the feed-in price is negative."),
-                        Tf("Discharge {0:0.00} kWh; feed-in {1} is negative, so this energy goes to your own use.", dischargeKWh, Euro(q.SellingPrice)));
+                        Tf("Discharge {0:0.00} kWh; feed-in {1} is negative, so this energy goes to your own use.", dischargeKWh, Euro(BatterySell(q))));
 
-                string t = Tf("Discharge {0:0.00} kWh @ {1} (feed-in) — {2} most expensive of {3}.", dischargeKWh, Euro(q.SellingPrice), Ord(dearSellRank), n);
+                string t = Tf("Discharge {0:0.00} kWh @ {1} (feed-in) — {2} most expensive of {3}.", dischargeKWh, Euro(BatterySell(q)), Ord(dearSellRank), n);
                 if (maxFutureSell is double ms2)
                     t += Tf(" Holding does not pay: the best later feed-in is {0}.", Euro(ms2));
 
                 // Candidate F (shift discharge): later house cover gives way to this sale.
-                int givenUp = future.Count(x => Is(x, "HoldReserve") && x.BuyingPrice < q.SellingPrice);
+                int givenUp = future.Count(x => Is(x, "HoldReserve") && x.BuyingPrice < BatterySell(q));
                 if (givenUp > 0)
                     t += Tf(" {0} later quarter(s) import for the house instead, where buying is cheaper than this sale.", givenUp);
                 return new QuarterWhy(
@@ -170,24 +179,24 @@ namespace SessyWeb.Services
             if (scope.Count == 0) scope = all.ToList();
 
             var charges = scope.Where(x => Is(x, "Charging") && ChargeKWh(x) > 0.01).ToList();
-            var sells = scope.Where(x => Is(x, "Discharging") && DischargeKWh(x) > 0.01 && x.SellingPrice >= 0.0).ToList();
+            var sells = scope.Where(x => Is(x, "Discharging") && DischargeKWh(x) > 0.01 && BatterySell(x) >= 0.0).ToList();
             var selfUse = scope.Where(x => Is(x, "ZeroNetHome") && DischargeKWh(x) > 0.01).ToList();
             var solarExport = scope.Where(x => Is(x, "Disabled")).ToList();
             var holding = scope.Where(x => Is(x, "HoldReserve")).ToList();
 
-            double chargeKWh = charges.Sum(ChargeKWh);
-            double sellKWh = sells.Sum(DischargeKWh);
-            double selfKWh = selfUse.Sum(DischargeKWh);
+            double chargeKWh = charges.Sum(x => Flow(x).GridChargeKWh);
+            double sellKWh = sells.Sum(x => Flow(x).BatteryExportKWh);
+            double selfKWh = sells.Concat(selfUse).Sum(x => Flow(x).HouseCoverKWh);
 
-            double avgBuy = chargeKWh > 0 ? charges.Sum(x => ChargeKWh(x) * x.BuyingPrice) / chargeKWh : 0.0;
-            double avgSell = sellKWh > 0 ? sells.Sum(x => DischargeKWh(x) * x.SellingPrice) / sellKWh : 0.0;
+            double chargeCost = charges.Sum(x => EnergyCalculator.ChargeCost(Flow(x), x.BuyingPrice));
+            double sellRevenue = sells.Sum(x => Flow(x).BatteryExportKWh * BatterySell(x));
+            double selfSaving = sells.Concat(selfUse).Sum(x => Flow(x).HouseCoverKWh * x.BuyingPrice);
 
-            double chargeCost = charges.Sum(x => ChargeKWh(x) * x.BuyingPrice);
-            double sellRevenue = sells.Sum(x => DischargeKWh(x) * x.SellingPrice);
-            double selfSaving = selfUse.Sum(x => DischargeKWh(x) * x.BuyingPrice);
+            double avgBuy = chargeKWh > 0 ? chargeCost / chargeKWh : 0.0;
+            double avgSell = sellKWh > 0 ? sellRevenue / sellKWh : 0.0;
 
             double minBuy = scope.Count > 0 ? scope.Min(x => x.BuyingPrice) : 0.0;
-            double maxSell = scope.Count > 0 ? scope.Max(x => x.SellingPrice) : 0.0;
+            double maxSell = scope.Count > 0 ? scope.Max(BatterySell) : 0.0;
             double endSocKWh = (scope.LastOrDefault()?.PlannedChargeLeftWh ?? 0.0) / 1000.0;
 
             string plain =

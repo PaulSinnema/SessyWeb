@@ -207,15 +207,11 @@ namespace SessyController.Services.Statistics
                 .ToDictionary(h => h.Key, h => h.Health!);
 
             // ── Reconstructed ────────────────────────────────────────────────
-            var grid = QuarterlyFactsService.GridDeltas(historiesTask.Result, maxInterval: TimeSpan.FromMinutes(15));
+            var grid = EnergyCalculator.GridDeltas(historiesTask.Result, maxInterval: TimeSpan.FromMinutes(15));
             var reconstructed = Reconstruct(consumptionTask.Result, solarTask.Result, grid);
 
             // ── Batteries and when they came into use ────────────────────────
-            var storageGroupIds = groupsTask.Result.Where(g => g.Category == InvestmentCategory.Storage).Select(g => g.Id).ToHashSet();
-
-            var investments = investmentsTask.Result
-                .Where(i => i.InvestmentGroupId.HasValue && storageGroupIds.Contains(i.InvestmentGroupId.Value) && i.CapacityWh > 0.0)
-                .ToList();
+            var investments = Investment.Batteries(investmentsTask.Result, groupsTask.Result);
 
             var firstData = new[] { measured.Keys, reconstructed.Keys }
                 .SelectMany(k => k)
@@ -255,28 +251,23 @@ namespace SessyController.Services.Statistics
 
         /// <summary>
         /// Discharged kWh per quarter as the remainder of the energy balance: battery = consumption − solar − grid.
-        /// Only quarters with both a consumption row and a grid delta; consumption timestamps are floored to the quarter.
+        /// Only quarters with both a consumption row and a grid delta.
         /// </summary>
         public static Dictionary<DateTime, double> Reconstruct(
             IReadOnlyDictionary<DateTime, double> consumptionAverageW,
             IReadOnlyDictionary<DateTime, double> solarKWh,
             IReadOnlyDictionary<DateTime, (double importWh, double exportWh)> grid)
         {
-            var consumptionByQuarter = consumptionAverageW
-                .GroupBy(kv => kv.Key.DateFloorQuarter())
-                .ToDictionary(g => g.Key, g => g.Average(kv => kv.Value));
-
             var result = new Dictionary<DateTime, double>();
 
             foreach (var (time, (importWh, exportWh)) in grid)
             {
-                if (!consumptionByQuarter.TryGetValue(time, out var averageW))
+                if (!consumptionAverageW.TryGetValue(time, out var averageW))
                     continue;
 
                 solarKWh.TryGetValue(time, out var solar);
 
-                var batteryKWh = Units.QuarterKWh(averageW) - solar - (importWh - exportWh) / 1000.0;
-                result[time] = Math.Max(0.0, batteryKWh);
+                result[time] = EnergyCalculator.DischargeFromBalance(Units.QuarterKWh(averageW), solar, importWh / 1000.0, exportWh / 1000.0);
             }
 
             return result;

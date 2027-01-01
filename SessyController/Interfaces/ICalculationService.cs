@@ -27,6 +27,9 @@
         Task<Dictionary<DateTime, EnergyPrice>> CalculateEnergyPricesBatchAsync(
             IEnumerable<DateTime> times);
 
+        /// <summary>Prices of past quarters at the taxes and supplier terms in force at tariffAt: what they would be worth now.</summary>
+        Task<Dictionary<DateTime, EnergyPrice>> CalculateEnergyPricesAtTariffAsync(IEnumerable<DateTime> times, DateTime tariffAt);
+
         /// <summary>Buying prices only: skips the selling side and its daylight calculation.</summary>
         Task<Dictionary<DateTime, double>> CalculateBuyingPricesBatchAsync(IEnumerable<DateTime> times);
     }

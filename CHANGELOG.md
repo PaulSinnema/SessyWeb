@@ -11,6 +11,40 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Entries
 **Added**, **Changed**, **Fixed** and **Removed**. Versions before v1.0.78 are documented in
 `CLAUDE.md` and the git history.
 
+## [v1.0.246] — 2027-01-01
+
+### Changed
+- **Both planners now share one battery model** (`BatteryModel`): power limits, efficiency, SOC bounds, discount and the value of what is left at the end.
+
+### Fixed
+- **The planner's exact search ignored the outside temperature** in the charge and discharge limits, unlike the rest of the planner.
+- **Throttle analysis** counted duplicate quarters in the measurements table twice.
+
+### Removed
+- The setting *Annual production (kWh)*: nothing used it any more. Migration `20270101210000_RemoveSolarAnnualProduction`.
+
+## [v1.0.245] — 2027-01-01
+
+### Changed
+- **All energy and money calculations now live in one class, `EnergyCalculator`**: prices, meter readings, where the battery's energy came from and went, the storage tax refund, costs, savings and the yearly bill. The planner, the statistics, the cost basis, the financial results and the forecast all use it.
+- **Payback period and annual savings are calculated differently**: what the consumption of the last twelve full months would have cost without solar and battery, minus what the meter says it cost, at today's tariffs. The old estimate counted the battery's discharge twice, valued returned solar at the buying price and counted a month that had just begun as a full one, so the payback period looked too short.
+- **Savings, export revenue and arbitrage** count solar and battery export at their own price and include the energy tax refund from 2027. Savings compare cost and consumption over the same quarters.
+- **Financial forecast**: grid electricity in the battery is followed the same way as in the planner (the house draws on it first) and losses are no longer refunded.
+
+### Fixed
+- **Financial results priced every quarter at the price of the next one**, and the last quarter of each period was missing.
+- **Why this plan?** counted house cover as sold energy and priced battery sales at the solar price, without the energy tax refund.
+- **Solar expected today** used only the first inverter when there are several.
+- **Cost basis and battery efficiency** counted duplicate quarters in the measurements table twice.
+
+### Removed
+- Duplicate helpers for solar per quarter, daylight, market price per hour, battery investments, median and clamping; each now exists once.
+
+## [v1.0.244] — 2027-01-01
+
+### Fixed
+- **The planner left the evening peak unsold.** Its exact search did not know the energy tax refund on grid electricity that is stored and returned; the refund was only added afterwards, when plans were compared. Without netting it therefore covered the house at low power, with high inverter losses, where selling at full power pays more. The search now tracks how much of the battery came from the grid and counts the refund while planning.
+
 ## [v1.0.243] — 2027-01-01
 
 ### Fixed

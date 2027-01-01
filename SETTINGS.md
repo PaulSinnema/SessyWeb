@@ -18,12 +18,6 @@ planner maths behind the planning knobs is in [PLANNER.md](PLANNER.md).
 | **Longitude** | — | Your longitude, same purpose. |
 | **Timezone** | `Europe/Amsterdam` | The timezone all planning and statistics run in. Lives only in the database, set here — not in `appsettings.json`. |
 
-### Solar
-
-| Setting | Default | What it does |
-| --- | --- | --- |
-| **Annual production (kWh)** | — | Your panels' expected yearly yield. Feeds the solar forecast scaling and the statistics. |
-
 ### Battery control
 
 | Setting | Default | What it does |

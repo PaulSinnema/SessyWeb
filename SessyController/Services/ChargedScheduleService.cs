@@ -1,4 +1,5 @@
-﻿using SessyCommon.Extensions;
+﻿using SessyCommon;
+using SessyCommon.Extensions;
 using SessyCommon.Services;
 using SessyController.Services.Items;
 using SessyData.Services;
@@ -195,28 +196,26 @@ namespace SessyController.Services
 
             if (capacityWh <= 0.0) return result;
 
-            double chEff = Clamp(chargeEfficiency, 0.05, 1.0);
-            double disEff = Clamp(dischargeEfficiency, 0.05, 1.0);
-            double soc = Clamp(socWh, 0.0, capacityWh);
+            double chEff = Stats.Clamp(chargeEfficiency, 0.05, 1.0);
+            double disEff = Stats.Clamp(dischargeEfficiency, 0.05, 1.0);
+            double soc = Stats.Clamp(socWh, 0.0, capacityWh);
 
             foreach (var time in powerByQuarter.Keys.Where(t => t >= fromQuarter).OrderBy(t => t))
             {
                 double powerW = powerByQuarter[time];
-                double energyWh = powerW * 0.25;    // a quarter of an hour at that power
+                double energyWh = powerW * Units.QuarterHours;
 
                 // Sessy's sign convention: negative charges the battery.
                 soc = energyWh < 0.0
                     ? soc + Math.Abs(energyWh) * chEff
                     : soc - energyWh / disEff;
 
-                soc = Clamp(soc, 0.0, capacityWh);
+                soc = Stats.Clamp(soc, 0.0, capacityWh);
                 result[time] = soc;
             }
 
             return result;
         }
 
-        private static double Clamp(double value, double min, double max)
-            => value < min ? min : (value > max ? max : value);
     }
 }

@@ -293,11 +293,10 @@ namespace SessyController.Services
         /// <summary>Value per delivered kWh: avoided buy for the house deficit, sell price for the export.</summary>
         private static double DeliveryValue(PlannedQuarter p)
         {
-            double deliveredWh = p.PlannedDischargePowerW * 0.25;
-            if (deliveredWh <= 1.0) return p.BuyingPriceEurKWh;
+            var flow = EnergyCalculator.FromPlan(0.0, Units.QuarterKWh(p.PlannedDischargePowerW), p.NetLoadWh / 1000.0);
+            if (flow.DischargeKWh <= 0.001) return p.BuyingPriceEurKWh;
 
-            double houseWh = Math.Min(Math.Max(p.NetLoadWh, 0.0), deliveredWh);
-            return (houseWh * p.BuyingPriceEurKWh + (deliveredWh - houseWh) * p.SellingPriceEurKWh) / deliveredWh;
+            return EnergyCalculator.DischargeValue(flow, new EnergyPrice(p.BuyingPriceEurKWh, p.SellingPriceEurKWh), refundableKWh: 0.0) / flow.DischargeKWh;
         }
 
         private static string BuildDescription(PlanTotals t, int count)
@@ -347,7 +346,6 @@ namespace SessyController.Services
                 new("Battery", "Capacity", $"{capacityWh / 1000.0:F2} kWh"),
                 new("Battery", Tx("Round-trip efficiency fallback (%)"), $"{s.RoundTripEfficiencyFallbackPct:F0}"),
                 new("Battery", Tx("Throttle fallback (%)"), $"{s.ThrottleFallbackPct:F0}"),
-                new("Battery", Tx("Annual solar production"), $"{s.SolarAnnualProductionKWh:F0} kWh"),
 
                 new("Learning", "Self-learning", s.SelfLearningEnabled ? "On" : "Off"),
                 new("Learning", Tx("Last learned"), s.LastLearnedAt?.ToString("dd-MM-yyyy HH:mm") ?? "never"),

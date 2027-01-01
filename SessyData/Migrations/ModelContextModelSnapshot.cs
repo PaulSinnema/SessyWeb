@@ -755,9 +755,6 @@ namespace SessyData.Migrations
                     b.Property<bool>("SelfLearningEnabled")
                         .HasColumnType("INTEGER");
 
-                    b.Property<double>("SolarAnnualProductionKWh")
-                        .HasColumnType("REAL");
-
                     b.Property<int>("SolveInputKeepFiles")
                         .HasColumnType("INTEGER");
 

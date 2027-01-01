@@ -319,8 +319,7 @@ namespace SessyController.Services.InverterServices
 
         private async Task Process()
         {
-            bool daylight = _timeZoneService.GetSunlightLevel(_settingsConfig.Latitude, _settingsConfig.Longitude)
-                            == SolCalc.Data.SunlightLevel.Daylight;
+            bool daylight = _timeZoneService.IsDaylight(_settingsConfig.Latitude, _settingsConfig.Longitude);
 
             if (!daylight)
             {

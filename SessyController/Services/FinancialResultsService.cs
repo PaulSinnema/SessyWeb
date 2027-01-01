@@ -1,31 +1,16 @@
 ﻿using SessyController.Services.Items;
-using SessyData.Model;
-using SessyData.Services;
 
 namespace SessyController.Services
 {
-    /// <summary>
-    /// Calculates financial results per quarter-hour using two data sources:
-    ///
-    /// 1. EnergyHistory (archive): P1 cumulative meter readings from March 2025 to
-    ///    May 2026. Grid flows are derived as deltas between consecutive readings.
-    ///    Interval ~60 minutes.
-    ///
-    /// 2. QuarterlyMeasurements (current): per-quarter grid import/export deltas
-    ///    stored directly in Wh from May 2026 onwards. Interval 15 minutes.
-    ///
-    /// Results from both sources are merged and sorted by time.
-    /// </summary>
+    /// <summary>Financial results per quarter: the measured energy flows at the prices of that quarter.</summary>
     public class FinancialResultsService
     {
-        private readonly EnergyHistoryDataService _energyHistoryService;
+        private readonly QuarterlyFactsService _quarterlyFactsService;
         private readonly CalculationService _calculationService;
 
-        public FinancialResultsService(
-            EnergyHistoryDataService energyHistoryService,
-            CalculationService calculationService)
+        public FinancialResultsService(QuarterlyFactsService quarterlyFactsService, CalculationService calculationService)
         {
-            _energyHistoryService = energyHistoryService;
+            _quarterlyFactsService = quarterlyFactsService;
             _calculationService = calculationService;
         }
 
@@ -40,45 +25,16 @@ namespace SessyController.Services
         {
             var monthResults = new List<FinancialMonthResult>();
 
-            // ── Source 1: EnergyHistory archive ──────────────────────────────
-            var histories = await _energyHistoryService.GetList(async set =>
+            var flows = await _quarterlyFactsService.GetFlowsAsync(start, end.AddTicks(-1));
+            var prices = await _calculationService.CalculateEnergyPricesBatchAsync(flows.Select(f => f.Time));
+
+            foreach (var (time, flow, refundableKWh) in flows)
             {
-                var result = set
-                    .Where(h => h.Time >= start && h.Time < end)
-                    .OrderBy(h => h.Time)
-                    .ToList();
+                // Positive = you pay, negative = you receive. The buy price is the headline price.
+                prices.TryGetValue(time, out var price);
+                var cost = price == null ? 0.0 : EnergyCalculator.Cost(flow, price, refundableKWh);
 
-                return await Task.FromResult(result);
-            });
-
-            EnergyHistory? previous = null;
-
-            foreach (var history in histories)
-            {
-                if (previous != null)
-                {
-                    var gridPower = new GridPower(history, previous);
-
-                    // Consumption and feed-in are priced separately and then netted.
-                    // This is correct both with netting (buy ≈ sell, so it equals the net)
-                    // and without netting (sell << buy), where they must not be salded.
-                    var buyPrice = await _calculationService.CalculateEnergyPrice(history.Time, true);
-                    var sellPrice = await _calculationService.CalculateEnergyPrice(history.Time, false);
-
-                    double consumedKWh = gridPower.TotalConsumed / 1000.0;
-                    double producedKWh = gridPower.TotalProduced / 1000.0;
-
-                    // Sign convention (matches GridPower.TotalInversed): positive = you pay,
-                    // negative = you receive. Consumption costs money, feed-in returns it.
-                    var cost = (decimal)(consumedKWh * (buyPrice ?? 0.0)
-                                       - producedKWh * (sellPrice ?? 0.0));
-
-                    // Report the buy price as the headline price for the quarter.
-                    AddResult(monthResults, previous.Time, gridPower.TotalConsumed,
-                        gridPower.TotalProduced, (decimal)(buyPrice ?? 0.0), cost);
-                }
-
-                previous = history;
+                AddResult(monthResults, time, flow.ImportKWh * 1000.0, flow.ExportKWh * 1000.0, (decimal)(price?.Buying ?? 0.0), (decimal)cost);
             }
 
             // Sort each month's results by time.

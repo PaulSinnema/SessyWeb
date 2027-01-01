@@ -255,16 +255,16 @@ namespace SessyController.Services
                 {
                     // Storing delta requires buying delta/chEff on the AC side.
                     double acWh = delta / chargeEfficiency;
-                    var (freeAcWh, gridAcWh) = SplitChargeBySurplus(acWh, step.SolarSurplusWh);
+                    var flow = EnergyCalculator.FromPlan(acWh / 1000.0, 0.0, -step.SolarSurplusWh / 1000.0);
 
                     PushCharge(layers,
-                        freeAcWh * chargeEfficiency,
-                        gridAcWh * chargeEfficiency,
+                        flow.SolarChargeKWh * 1000.0 * chargeEfficiency,
+                        flow.GridChargeKWh * 1000.0 * chargeEfficiency,
                         Stored(step.BuyEurPerKWh, chargeEfficiency),
                         step.Time);
 
-                    gridChargeKWh += gridAcWh / 1000.0;
-                    gridChargeCostEur += gridAcWh / 1000.0 * step.BuyEurPerKWh;
+                    gridChargeKWh += flow.GridChargeKWh;
+                    gridChargeCostEur += EnergyCalculator.ChargeCost(flow, step.BuyEurPerKWh);
                 }
                 else if (delta < -MinLayerWh)
                 {
@@ -461,12 +461,12 @@ namespace SessyController.Services
                 double buyPrice = prices.TryGetValue(m.Time, out var p) ? p.Buying : 0.0;
 
                 // Only what actually crossed the meter is paid for; the rest was solar surplus
-                // that never left the house. Mirrors MeasurementView.GridChargeCostEur.
+                // that never left the house.
                 double importWh = gridImportByTime.TryGetValue(m.Time, out var g) ? g : 0.0;
 
-                var (freeAcWh, gridAcWh) = SplitChargeByMeter(chargedWh, importWh);
+                var flow = EnergyCalculator.FromMeter(importWh / 1000.0, 0.0, chargedWh / 1000.0, 0.0);
 
-                PushCharge(_layers, freeAcWh * chEff, gridAcWh * chEff, Stored(buyPrice, chEff));
+                PushCharge(_layers, flow.SolarChargeKWh * 1000.0 * chEff, flow.GridChargeKWh * 1000.0 * chEff, Stored(buyPrice, chEff));
             }
             else if (dischargedWh > MinLayerWh)
             {
@@ -499,29 +499,6 @@ namespace SessyController.Services
         }
 
         // ── FIFO primitives, shared by the measured and the projected branch ─
-
-        /// <summary>
-        /// Splits a measured charge into its free and its paid part using what actually crossed
-        /// the meter. Total solar production is the wrong signal — solar the house consumed
-        /// itself was never available to the battery.
-        /// </summary>
-        public static (double FreeAcWh, double GridAcWh) SplitChargeByMeter(
-            double chargedAcWh, double gridImportWh)
-        {
-            double grid = Math.Min(chargedAcWh, Math.Max(gridImportWh, 0.0));
-            return (Math.Max(chargedAcWh - grid, 0.0), grid);
-        }
-
-        /// <summary>
-        /// Splits a planned charge into its free and its paid part using the solar surplus
-        /// forecast for that quarter. Forward-looking counterpart of <see cref="SplitChargeByMeter"/>.
-        /// </summary>
-        public static (double FreeAcWh, double GridAcWh) SplitChargeBySurplus(
-            double chargedAcWh, double solarSurplusWh)
-        {
-            double free = Math.Min(chargedAcWh, Math.Max(solarSurplusWh, 0.0));
-            return (free, Math.Max(chargedAcWh - free, 0.0));
-        }
 
         /// <summary>Stored (DC) Wh that has to be drained to deliver <paramref name="deliveredAcWh"/>.</summary>
         public static double StoredDrainFor(double deliveredAcWh, double dischargeEfficiency)
@@ -608,14 +585,9 @@ namespace SessyController.Services
             using var scope = _serviceScopeFactory.CreateScope();
             var dataService = scope.ServiceProvider.GetRequiredService<QuarterlyMeasurementDataService>();
 
-            return await dataService.GetList(async set =>
-            {
-                var result = set
-                    .Where(m => m.Time >= from && m.Time <= to)
-                    .OrderBy(m => m.Time)
-                    .ToList();
-                return await Task.FromResult(result);
-            }).ConfigureAwait(false);
+            // The table holds duplicate quarters; count each one once.
+            return QuarterlyFactsService.NewestPerQuarter(await dataService.GetList(async set =>
+                await Task.FromResult(set.Where(m => m.Time >= from && m.Time <= to).ToList())).ConfigureAwait(false));
         }
 
         /// <summary>
@@ -636,7 +608,7 @@ namespace SessyController.Services
                 return await Task.FromResult(result);
             }).ConfigureAwait(false);
 
-            return QuarterlyFactsService.GridDeltas(histories)
+            return EnergyCalculator.GridDeltas(histories)
                 .ToDictionary(kv => kv.Key, kv => kv.Value.importWh);
         }
 

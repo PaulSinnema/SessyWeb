@@ -90,6 +90,16 @@ namespace SessyData.Model
             this.Copy(updateInfo);
         }
 
+        /// <summary>The batteries among the investments: in a storage group and with a capacity.</summary>
+        public static List<Investment> Batteries(IEnumerable<Investment> investments, IEnumerable<InvestmentGroup> groups)
+        {
+            var storageGroupIds = groups.Where(g => g.Category == InvestmentCategory.Storage).Select(g => g.Id).ToHashSet();
+
+            return investments
+                .Where(i => i.InvestmentGroupId.HasValue && storageGroupIds.Contains(i.InvestmentGroupId.Value) && i.CapacityWh > 0.0)
+                .ToList();
+        }
+
         public override string ToString()
         {
             return $"Id: {Id}, Description: {Description}, " +

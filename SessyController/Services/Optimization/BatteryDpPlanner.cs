@@ -20,11 +20,15 @@ namespace SessyController.Services.Optimization
     /// using that interpolated V (a rollout, not a snapped-node policy table). Both remove the
     /// grid-snapping loss that previously made the shadow score below greedy, so the reported DP
     /// objective is a true upper bound on the greedy objective under equal/looser constraints.
+    ///
+    /// With a storage tax refund on offer the state gets a second axis: the grid-charged share of the
+    /// store. Only that part earns the refund on export, and the house draws on it first.
     /// </summary>
     public static class BatteryDpPlanner
     {
         private const int Levels = 81;        // SOC grid resolution
-        private const double BlockKWh = 0.20; // AC action granularity (matches greedy)
+        private const int ShareLevels = 6;    // grid-charged share of the store, only with a refund
+        private const double BlockKWh = BatteryModel.BlockKWh;
         private const double Eps = 1e-6;
         private const double NegInf = -1e18;
 
@@ -37,42 +41,11 @@ namespace SessyController.Services.Optimization
         {
             if (pricePoints == null || pricePoints.Count == 0) return null;
 
-            int n = pricePoints.Count;
-            double dt = opt.QuarterMinutes / 60.0;
-            double chEff0 = Clamp(spec.ChargeEfficiency, 0.05, 1.0);
-            double disEff0 = Clamp(spec.DischargeEfficiency, 0.05, 1.0);
-            double cycleCost = Math.Max(0.0, opt.CycleCostEurPerKWh);
-            double capacity = Math.Max(0.0, spec.CapacityKWh);
+            var model = new BatteryModel(pricePoints, spec, opt, socBounds);
+            int n = model.N;
+            double dt = model.Dt;
+            double capacity = model.Capacity;
             if (capacity <= Eps) return new PlanResult(true, 0.0, EmptyPlan(pricePoints));
-
-            var efficiency = spec.Efficiency ?? EfficiencyCurve.Flat(chEff0, disEff0);
-            var taper = spec.ChargeTaper ?? ChargeTaper.None;
-            var chargeFloor = spec.ChargeFloor ?? ChargeCapabilityFloor.None;
-            var chargeCapability = spec.ChargeCapability ?? ChargeCapability.None;
-            var dischargeCapability = spec.DischargeCapability ?? DischargeCapability.None;
-
-            double chEffFor(double ac) => efficiency.ChargeAt(Math.Max(0.0, ac) / dt);
-            double disEffFor(double ac) => efficiency.DischargeAt(Math.Max(0.0, ac) / dt);
-            double chEffFull = efficiency.ChargeAt(Math.Max(0.1, spec.MaxChargeKW));
-
-            var minSoc = new double[n];
-            var maxSoc = new double[n];
-            var maxChargeKWh = new double[n];
-            var maxDischargeKWh = new double[n];
-            for (int t = 0; t < n; t++)
-            {
-                double cKw = pricePoints[t].MaxChargeKW ?? spec.MaxChargeKW;
-                double dKw = pricePoints[t].MaxDischargeKW ?? spec.MaxDischargeKW;
-                maxChargeKWh[t] = Math.Max(0.0, cKw) * dt;
-                maxDischargeKWh[t] = Math.Max(0.0, dKw) * dt;
-                double mn = 0.0, mx = capacity;
-                if (socBounds != null && t < socBounds.Count)
-                {
-                    mn = Clamp(socBounds[t].MinSocKWh, 0.0, capacity);
-                    mx = Clamp(socBounds[t].MaxSocKWh, mn, capacity);
-                }
-                minSoc[t] = mn; maxSoc[t] = mx;
-            }
 
             // Charge power never rises with the SOC. Without this envelope the DP bought at full
             // price to climb into an SOC bin without measurements (falls back to nameplate) and
@@ -80,41 +53,11 @@ namespace SessyController.Services.Optimization
             var chargeEnvelope = new double[n][];
             double taperedChargeKWh(int t, double soc)
             {
-                double raw = rawTaperedChargeKWh(t, soc);
+                double raw = model.TaperedChargeKWh(t, soc);
                 var env = chargeEnvelope[t];
                 if (env == null) return raw;
-                int idx = (int)Math.Floor(Clamp(soc, 0.0, capacity) / capacity * (Levels - 1));
+                int idx = (int)Math.Floor(Stats.Clamp(soc, 0.0, capacity) / capacity * (Levels - 1));
                 return Math.Min(raw, env[Math.Max(0, Math.Min(Levels - 1, idx))]);
-            }
-
-            double rawTaperedChargeKWh(int t, double soc)
-            {
-                double cap = maxChargeKWh[t];
-                double frac = soc / capacity;
-
-                // Measured sustained power wins where this SOC bin has it, as in the greedy planner.
-                double measuredDcW = chargeCapability.PowerW(frac);
-                if (measuredDcW > 0.0)
-                {
-                    double dcKWh = measuredDcW / 1000.0 * dt;
-                    return Math.Min(cap, dcKWh / chEffFor(dcKWh));
-                }
-
-                double tapered = cap;
-                if (taper.Samples > 0)
-                {
-                    double temp = pricePoints[t].TemperatureC ?? ChargeTaper.RefTemperatureC;
-                    double mean48h = pricePoints[t].Temperature48hC ?? temp;
-                    tapered = Math.Min(cap, Math.Max(0.0, spec.MaxChargeKW) * taper.Ratio(frac, temp, mean48h) * dt);
-                }
-                double floorKWh = chargeFloor.PowerW(frac) / 1000.0 * dt;
-                return Math.Min(cap, Math.Max(tapered, floorKWh));
-            }
-            double cappedDischargeKWh(int t, double soc)
-            {
-                double cap = maxDischargeKWh[t];
-                if (dischargeCapability.Samples == 0) return cap;
-                return Math.Min(cap, dischargeCapability.PowerW(soc / capacity) / 1000.0 * dt);
             }
 
             double socOf(int idx) => idx / (double)(Levels - 1) * capacity;
@@ -125,7 +68,7 @@ namespace SessyController.Services.Optimization
                 double running = double.MaxValue;
                 for (int s = 0; s < Levels; s++)
                 {
-                    running = Math.Min(running, rawTaperedChargeKWh(t, socOf(s)));
+                    running = Math.Min(running, model.TaperedChargeKWh(t, socOf(s)));
                     env[s] = running;
                 }
                 chargeEnvelope[t] = env;
@@ -134,11 +77,7 @@ namespace SessyController.Services.Optimization
             // greedyRules: decide on the same terms as BatteryGreedyPlanner, so its plan can be
             // compared with (and replace) the greedy one — the future-value discount, the
             // baseline's store-vs-export choice and the stock floor (wear of the replacement cycle).
-            double roundTrip = efficiency.ChargeAt(Math.Max(0.1, spec.MaxChargeKW))
-                             * efficiency.DischargeAt(Math.Max(0.1, spec.MaxDischargeKW));
-            var discount = new double[n + 1];
-            for (int t = 0; t <= n; t++)
-                discount[t] = greedyRules ? 1.0 / (1.0 + opt.FutureValueDiscountPerHour * t * dt) : 1.0;
+            var discount = greedyRules ? model.DiscountAt : Enumerable.Repeat(1.0, n + 1).ToArray();
 
             var mustStore = new bool[n];
             if (greedyRules)
@@ -147,83 +86,82 @@ namespace SessyController.Services.Optimization
                 for (int t = n - 1; t >= 0; t--)
                 {
                     double surplusT = Math.Max(0.0, -pricePoints[t].NetLoadWh / 1000.0);
-                    bool exports = pricePoints[t].SellEurPerKWh > roundTrip * (bestFuture - cycleCost) + 0.02;
+                    bool exports = pricePoints[t].SellEurPerKWh > model.ReplacementRoundTrip * (bestFuture - model.CycleCost) + BatteryModel.ExportDecisionMarginEurPerKWh;
                     mustStore[t] = surplusT > Eps && !exports;
                     bestFuture = Math.Max(bestFuture, Math.Max(pricePoints[t].BuyEurPerKWh, pricePoints[t].BatterySell()));
                 }
             }
 
-            // Stored kWh kept past the horizon: never worth less than the wear its replacement saves.
-            double wearFloorPerStoreKWh = greedyRules && roundTrip > Eps
-                ? cycleCost * (1.0 / roundTrip - 1.0) * efficiency.DischargeAt(Math.Max(0.1, spec.MaxDischargeKW))
-                : 0.0;
+            bool refundOnOffer = false;
+            for (int t = 0; t < n && !refundOnOffer; t++)
+                refundOnOffer = pricePoints[t].StorageTaxRefundEurPerKWh > 0.0;
+            int shares = refundOnOffer ? ShareLevels : 1;
 
-            // Linear interpolation of the cost-to-go on the SOC grid. Interpolating (instead of
+            // Linear interpolation of the cost-to-go on the SOC grid (and on the grid-charged share). Interpolating (instead of
             // snapping to the nearest node) is what keeps the reported objective a true upper bound
             // on greedy: no achievable value is rounded away between grid points.
-            double Vinterp(double[] Vt, double soc)
+            double Vinterp(double[] Vt, double soc, double gridStock)
             {
-                double x = Clamp(soc, 0.0, capacity) / capacity * (Levels - 1);
+                double x = Stats.Clamp(soc, 0.0, capacity) / capacity * (Levels - 1);
                 int lo = (int)Math.Floor(x);
-                if (lo >= Levels - 1) return Vt[Levels - 1];
-                if (lo < 0) return Vt[0];
+                if (lo > Levels - 2) lo = Levels - 2;
                 double frac = x - lo;
-                return Vt[lo] * (1.0 - frac) + Vt[lo + 1] * frac;
+
+                double y = shares > 1 && soc > Eps ? Stats.Clamp(gridStock / soc, 0.0, 1.0) * (shares - 1) : 0.0;
+                int g = Math.Min((int)Math.Floor(y), Math.Max(0, shares - 2));
+
+                double at(int share) => Vt[lo * shares + share] * (1.0 - frac) + Vt[(lo + 1) * shares + share] * frac;
+
+                double low = at(g);
+                return y > g ? low * (1.0 - (y - g)) + at(g + 1) * (y - g) : low;
             }
 
-            // Reward and resulting SOC for an action at (t, soc). chargeAc>0 charges, disAc>0 discharges.
-            (double reward, double socNext, bool ok) Step(int t, double soc, double chargeAc, double disAc)
+            // Reward, resulting SOC and resulting grid-charged stock for an action at (t, soc).
+            // chargeAc>0 charges, disAc>0 discharges.
+            (double reward, double socNext, double gridNext, bool ok) Step(int t, double soc, double gridStock, double chargeAc, double disAc)
             {
                 var p = pricePoints[t];
                 double netLoad = p.NetLoadWh / 1000.0;
-                double surplus = netLoad < 0 ? -netLoad : 0.0;
-                double deficit = netLoad > 0 ? netLoad : 0.0;
-                double import, export, socNext, batteryExport = 0.0;
+                bool charging = chargeAc > Eps, discharging = !charging && disAc > Eps;
+                var flow = EnergyCalculator.FromPlan(charging ? chargeAc : 0.0, discharging ? disAc : 0.0, netLoad);
+                double socNext = soc, gridNext = gridStock, chEff = 1.0, disEff = 1.0;
 
-                if (chargeAc > Eps)
+                if (charging)
                 {
-                    if (chargeAc > taperedChargeKWh(t, soc) + Eps) return (0, 0, false);
-                    socNext = soc + chargeAc * chEffFor(chargeAc);
-                    if (socNext > maxSoc[t] + Eps) return (0, 0, false);
-                    double fromSolar = Math.Min(chargeAc, surplus);
-                    double gridCharge = chargeAc - fromSolar;
-                    if (p.ReserveOnly && gridCharge > Eps) return (0, 0, false); // no grid charge on predicted quarters
-                    export = surplus - fromSolar;
-                    import = deficit + gridCharge;
+                    if (chargeAc > taperedChargeKWh(t, soc) + Eps) return (0, 0, 0, false);
+                    chEff = model.ChEffFor(chargeAc);
+                    socNext = soc + chargeAc * chEff;
+                    if (socNext > model.MaxSoc[t] + Eps) return (0, 0, 0, false);
+                    if (p.ReserveOnly && flow.GridChargeKWh > Eps) return (0, 0, 0, false); // no grid charge on predicted quarters
                 }
-                else if (disAc > Eps)
+                else if (discharging)
                 {
-                    if (disAc > cappedDischargeKWh(t, soc) + Eps) return (0, 0, false);
-                    socNext = soc - disAc / disEffFor(disAc);
-                    if (socNext < minSoc[t] - Eps) return (0, 0, false);
-                    double toHouse = Math.Min(disAc, deficit);
-                    batteryExport = disAc - toHouse;
-                    if (batteryExport > Eps && (!opt.AllowExport || p.ReserveOnly)) return (0, 0, false);
-                    import = deficit - toHouse;
-                    export = surplus;
-                }
-                else
-                {
-                    socNext = soc; import = deficit; export = surplus;
+                    if (disAc > model.CappedDischargeKWh(t, soc) + Eps) return (0, 0, 0, false);
+                    disEff = model.DisEffFor(disAc);
+                    socNext = soc - disAc / disEff;
+                    if (socNext < model.MinSoc[t] - Eps) return (0, 0, 0, false);
+                    if (flow.BatteryExportKWh > Eps && (!opt.AllowExport || p.ReserveOnly)) return (0, 0, 0, false);
                 }
 
-                // The storage tax refund needs the energy's origin, which the DP does not track; the
-                // greedy's DecisionValue adds it when the seeded schedule is compared.
-                double reward = export * p.SellEurPerKWh + batteryExport * p.BatterySell() - import * p.BuyEurPerKWh - disAc * cycleCost;
-                return (reward, Clamp(socNext, 0.0, capacity), true);
+                double refund = shares > 1
+                    ? EnergyCalculator.Refundable(ref gridNext, flow, chEff, disEff) * p.StorageTaxRefundEurPerKWh
+                    : 0.0;
+                double reward = refund - EnergyCalculator.Cost(flow, p.BuyEurPerKWh, p.SellEurPerKWh, p.BatterySell())
+                              - (discharging ? disAc * model.CycleCost : 0.0);
+                return (reward, Stats.Clamp(socNext, 0.0, capacity), gridNext, true);
             }
 
             // Candidate AC action magnitudes (0, then blocks up to the per-quarter cap).
-            double capMax = Math.Max(maxChargeKWh.Length > 0 ? Max(maxChargeKWh) : 0, Max(maxDischargeKWh));
+            double capMax = Math.Max(model.MaxChargeKWh.Max(), model.MaxDischargeKWh.Max());
             int steps = Math.Max(1, (int)Math.Ceiling(capMax / BlockKWh));
 
             // Best action from a continuous SOC given the next-step cost-to-go. Used for BOTH the
             // backward value iteration (over grid nodes) and the forward rollout (over the actual
             // continuous SOC), so the plan the shadow reports is scored on exactly the value it was
             // chosen on.
-            (double c, double d, double reward, double socNext, double value) BestAction(int t, double soc, double[] Vnext)
+            (double c, double d, double reward, double socNext, double gridNext, double value) BestAction(int t, double soc, double gridStock, double[] Vnext)
             {
-                double bestV = NegInf, bc = 0, bd = 0, br = 0, bs = soc;
+                double bestV = NegInf, bc = 0, bd = 0, br = 0, bs = soc, bg = gridStock;
 
                 double w = discount[t];
 
@@ -231,29 +169,29 @@ namespace SessyController.Services.Optimization
                 // house covered. Blocks alone cannot hit them.
                 double netLoadT = pricePoints[t].NetLoadWh / 1000.0;
                 double capC = taperedChargeKWh(t, soc);
-                double capD0 = cappedDischargeKWh(t, soc);
+                double capD0 = model.CappedDischargeKWh(t, soc);
                 double storeAll = Math.Min(Math.Max(0.0, -netLoadT), capC);
                 if (storeAll > Eps)
-                    storeAll = Math.Min(storeAll, Math.Max(0.0, maxSoc[t] - soc) / chEffFor(storeAll));
+                    storeAll = Math.Min(storeAll, Math.Max(0.0, model.MaxSoc[t] - soc) / model.ChEffFor(storeAll));
                 bool forceStore = mustStore[t] && storeAll > Eps;
 
                 if (!forceStore)
                 {
-                    var e0 = Step(t, soc, 0, 0);
+                    var e0 = Step(t, soc, gridStock, 0, 0);
                     if (e0.ok)
                     {
-                        double v = e0.reward * w + Vinterp(Vnext, e0.socNext);
-                        if (v > bestV) { bestV = v; bc = 0; bd = 0; br = e0.reward; bs = e0.socNext; }
+                        double v = e0.reward * w + Vinterp(Vnext, e0.socNext, e0.gridNext);
+                        if (v > bestV) { bestV = v; bc = 0; bd = 0; br = e0.reward; bs = e0.socNext; bg = e0.gridNext; }
                     }
                 }
 
                 foreach (var (ec, ed) in new[] { (storeAll, 0.0), (0.0, Math.Min(Math.Max(0.0, netLoadT), capD0)) })
                 {
                     if (ec <= Eps && ed <= Eps) continue;
-                    var e = Step(t, soc, ec, ed);
+                    var e = Step(t, soc, gridStock, ec, ed);
                     if (!e.ok) continue;
-                    double v = e.reward * w + Vinterp(Vnext, e.socNext);
-                    if (v > bestV) { bestV = v; bc = ec; bd = ed; br = e.reward; bs = e.socNext; }
+                    double v = e.reward * w + Vinterp(Vnext, e.socNext, e.gridNext);
+                    if (v > bestV) { bestV = v; bc = ec; bd = ed; br = e.reward; bs = e.socNext; bg = e.gridNext; }
                 }
 
                 for (int k = 1; k <= steps; k++)
@@ -261,67 +199,65 @@ namespace SessyController.Services.Optimization
                     double c = Math.Min(k * BlockKWh, capC);
                     if (c <= Eps) break;
                     if (forceStore && c < storeAll - Eps) continue;
-                    var e = Step(t, soc, c, 0);
+                    var e = Step(t, soc, gridStock, c, 0);
                     if (e.ok)
                     {
-                        double v = e.reward * w + Vinterp(Vnext, e.socNext);
-                        if (v > bestV) { bestV = v; bc = c; bd = 0; br = e.reward; bs = e.socNext; }
+                        double v = e.reward * w + Vinterp(Vnext, e.socNext, e.gridNext);
+                        if (v > bestV) { bestV = v; bc = c; bd = 0; br = e.reward; bs = e.socNext; bg = e.gridNext; }
                     }
                     if (c >= capC - Eps) break;
                 }
 
-                double capD = cappedDischargeKWh(t, soc);
+                double capD = model.CappedDischargeKWh(t, soc);
                 for (int k = 1; k <= steps; k++)
                 {
                     double d = Math.Min(k * BlockKWh, capD);
                     if (d <= Eps) break;
-                    var e = Step(t, soc, 0, d);
+                    var e = Step(t, soc, gridStock, 0, d);
                     if (e.ok)
                     {
-                        double v = e.reward * w + Vinterp(Vnext, e.socNext);
-                        if (v > bestV) { bestV = v; bc = 0; bd = d; br = e.reward; bs = e.socNext; }
+                        double v = e.reward * w + Vinterp(Vnext, e.socNext, e.gridNext);
+                        if (v > bestV) { bestV = v; bc = 0; bd = d; br = e.reward; bs = e.socNext; bg = e.gridNext; }
                     }
                     if (d >= capD - Eps) break;
                 }
 
                 if (bestV <= NegInf / 2) // nothing feasible (should not happen: idle is always feasible)
-                    return (0, 0, 0, soc, Vinterp(Vnext, soc));
-                return (bc, bd, br, bs, bestV);
+                    return (0, 0, 0, soc, gridStock, Vinterp(Vnext, soc, gridStock));
+                return (bc, bd, br, bs, bg, bestV);
             }
 
             // ── Backward value iteration ─────────────────────────────────────
             var V = new double[n + 1][];
-            V[n] = new double[Levels];
-            bool carry = opt.AllowCarryForward && opt.ReservationPriceEurPerKWh > 0.0;
+            V[n] = new double[Levels * shares];
             for (int s = 0; s < Levels; s++)
-                V[n][s] = Math.Max(carry ? socOf(s) / chEffFull * opt.ReservationPriceEurPerKWh * discount[n] : 0.0,
-                                   socOf(s) * wearFloorPerStoreKWh);
+                for (int g = 0; g < shares; g++)
+                    V[n][s * shares + g] = Math.Max(model.CarryValue(socOf(s)) * discount[n], greedyRules ? model.WearValue(socOf(s)) : 0.0);
 
             for (int t = n - 1; t >= 0; t--)
             {
-                V[t] = new double[Levels];
+                V[t] = new double[Levels * shares];
                 for (int s = 0; s < Levels; s++)
-                    V[t][s] = BestAction(t, socOf(s), V[t + 1]).value;
+                    for (int g = 0; g < shares; g++)
+                        V[t][s * shares + g] = BestAction(t, socOf(s), socOf(s) * g / Math.Max(1, shares - 1), V[t + 1]).value;
             }
 
             // ── Forward rollout on the continuous SOC ────────────────────────
             var plan = new List<PlanStep>(n);
             double objective = 0.0;
-            double socCur = Clamp(spec.InitialSocKWh, 0.0, capacity);
+            double socCur = Stats.Clamp(spec.InitialSocKWh, 0.0, capacity);
+            double gridCur = socCur * Stats.Clamp(opt.StockGridShare, 0.0, 1.0);
             for (int t = 0; t < n; t++)
             {
-                var a = BestAction(t, socCur, V[t + 1]);
+                var a = BestAction(t, socCur, gridCur, V[t + 1]);
                 double c = a.c, d = a.d;
                 double socStart = socCur;
                 double socEnd = a.socNext;
                 objective += a.reward;
 
-                double netLoad = pricePoints[t].NetLoadWh / 1000.0;
-                double deficit = netLoad > 0 ? netLoad : 0.0;
-                double gridCharge = c > Eps ? Math.Max(0.0, c - (netLoad < 0 ? -netLoad : 0.0)) : 0.0;
-                double batteryExport = d > Eps ? Math.Max(0.0, d - deficit) : 0.0;
-                ActionMode mode = gridCharge > Eps ? ActionMode.Charge
-                                : batteryExport > Eps ? ActionMode.Discharge
+                var flow = EnergyCalculator.FromPlan(c, d, pricePoints[t].NetLoadWh / 1000.0);
+                ActionMode mode = flow.GridChargeKWh > Eps ? ActionMode.Charge
+                                : flow.BatteryExportKWh > Eps ? ActionMode.Discharge
                                 : ActionMode.ZeroNetHome;
 
                 plan.Add(new PlanStep(pricePoints[t].Start, mode,
@@ -329,9 +265,9 @@ namespace SessyController.Services.Optimization
                     SocStartKWh: socStart, SocEndKWh: socEnd,
                     RequestedChargeKW: c / dt, RequestedDischargeKW: d / dt));
                 socCur = socEnd;
+                gridCur = a.gridNext;
             }
-            if (carry)
-                objective += socCur / chEffFull * opt.ReservationPriceEurPerKWh;
+            objective += model.CarryValue(socCur);
 
             return new PlanResult(true, objective, plan);
         }
@@ -343,8 +279,5 @@ namespace SessyController.Services.Optimization
                 l.Add(new PlanStep(p.Start, ActionMode.ZeroNetHome, 0, 0, 0, 0, 0, 0));
             return l;
         }
-
-        private static double Max(double[] a) { double m = 0; foreach (var v in a) if (v > m) m = v; return m; }
-        private static double Clamp(double v, double lo, double hi) => v < lo ? lo : (v > hi ? hi : v);
     }
 }

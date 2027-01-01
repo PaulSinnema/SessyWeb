@@ -75,7 +75,7 @@ namespace SessyWeb.Components
                         var taxes = tariffs.TaxesAt(row.Time);
                         if (taxes == null) continue; // before the first tax record
 
-                        price = EnergyPriceCalculator.Buy(taxes, tariffs.TermsAt(row.Time), price);
+                        price = EnergyCalculator.Buy(taxes, tariffs.TermsAt(row.Time), price);
                     }
 
                     prices.Add((row.Time, price));

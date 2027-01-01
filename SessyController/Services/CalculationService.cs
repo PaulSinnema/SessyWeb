@@ -1,4 +1,5 @@
-﻿using SessyCommon.Services;
+﻿using SessyCommon.Extensions;
+using SessyCommon.Services;
 using SessyController.Services.Items;
 using SessyData.Model;
 using SessyData.Services;
@@ -120,7 +121,7 @@ namespace SessyController.Services
                 {
                     var overheadCost = includeOverheadCosts ? GetOverheadCost(time, taxes) ?? 0.0 : 0.0;
 
-                    return EnergyPriceCalculator.Prices(taxes, _tariffs.TermsAt(time), epexPrice.Price.Value, IsDaylight(time), overheadCost);
+                    return EnergyCalculator.Prices(taxes, _tariffs.TermsAt(time), epexPrice.Price.Value, IsDaylight(time), overheadCost);
                 }
 
                 return null;
@@ -140,6 +141,13 @@ namespace SessyController.Services
             return priced.ToDictionary(p => p.Time, p => p.Price);
         }
 
+        public async Task<Dictionary<DateTime, EnergyPrice>> CalculateEnergyPricesAtTariffAsync(IEnumerable<DateTime> times, DateTime tariffAt)
+        {
+            var priced = await PriceBatchAsync(times, includeSelling: true, tariffAt).ConfigureAwait(false);
+
+            return priced.ToDictionary(p => p.Time, p => p.Price);
+        }
+
         public async Task<Dictionary<DateTime, double>> CalculateBuyingPricesBatchAsync(IEnumerable<DateTime> times)
         {
             var priced = await PriceBatchAsync(times, includeSelling: false).ConfigureAwait(false);
@@ -153,7 +161,8 @@ namespace SessyController.Services
         /// without the lock. A year of quarters used to keep the lock for seconds, and every other price
         /// calculation in the application, the planner's included, waited behind it.
         /// </summary>
-        private async Task<List<(DateTime Time, EnergyPrice Price)>> PriceBatchAsync(IEnumerable<DateTime> times, bool includeSelling)
+        private async Task<List<(DateTime Time, EnergyPrice Price)>> PriceBatchAsync(
+            IEnumerable<DateTime> times, bool includeSelling, DateTime? tariffAt = null)
         {
             var timeList = times.Distinct().ToList();
 
@@ -177,7 +186,7 @@ namespace SessyController.Services
                 _calcuculateEnergyPriceSemaphore.Release();
             }
 
-            var from = timeList.Min();
+            var from = timeList.Min().DateHour();
             var to = timeList.Max();
 
             var rows = await _epexPricesDataService.GetList(set =>
@@ -196,21 +205,21 @@ namespace SessyController.Services
 
                 // Database price first; a future quarter can still carry an expected price in the cache.
                 double market;
-                if (epex.TryGetValue(time, out var price))
+                if (EnergyCalculator.MarketPriceAt(epex, time) is double price)
                     market = price;
                 else if (_epexPricesCache.TryGetValue(time, out var expected) && expected.Price.HasValue)
                     market = expected.Price.Value;
                 else
                     return;
 
-                var tax = tariffs.TaxesAt(time);
+                var tax = tariffs.TaxesAt(tariffAt ?? time);
                 if (tax == null) return;
 
-                var supplier = tariffs.TermsAt(time);
+                var supplier = tariffs.TermsAt(tariffAt ?? time);
 
                 result[i] = (time, includeSelling
-                    ? EnergyPriceCalculator.Prices(tax, supplier, market, IsDaylight(time))
-                    : new EnergyPrice(EnergyPriceCalculator.Buy(tax, supplier, market), 0.0));
+                    ? EnergyCalculator.Prices(tax, supplier, market, IsDaylight(time))
+                    : new EnergyPrice(EnergyCalculator.Buy(tax, supplier, market), 0.0));
             });
 
             return result.Where(r => r.HasValue).Select(r => r!.Value).ToList();
@@ -285,21 +294,8 @@ namespace SessyController.Services
             return epexPrice;
         }
 
-        /// <summary>
-        /// True when the given local time falls between sunrise and sunset at the
-        /// configured location. Used for the solar bonus: works for past, present and
-        /// future quarters, unlike TimeZoneService's "now"-only overload.
-        /// </summary>
         private bool IsDaylight(DateTime time)
-        {
-            var settings = _settingsService.Current;
-
-            // The sun position is costly (tens of µs) and a quarter's answer never changes for a location.
-            return _daylightCache.GetOrAdd((time, settings.Latitude, settings.Longitude), key =>
-                _timezoneService.GetSunlightLevel(key.Time, key.Latitude, key.Longitude) == SolCalc.Data.SunlightLevel.Daylight);
-        }
-
-        private readonly ConcurrentDictionary<(DateTime Time, double Latitude, double Longitude), bool> _daylightCache = new();
+            => _timezoneService.IsDaylight(time, _settingsService.Current.Latitude, _settingsService.Current.Longitude);
 
         /// <summary>
         /// Calculate the overhead cost per quarter for the date.

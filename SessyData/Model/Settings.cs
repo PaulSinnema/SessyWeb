@@ -78,9 +78,6 @@ namespace SessyData.Model
         // ── General ───────────────────────────────────────────────────────────
         public string? TimeZone { get; set; }
 
-        // ── Solar ─────────────────────────────────────────────────────────────
-        public double SolarAnnualProductionKWh { get; set; }
-
         // ── Battery planning ─────────────────────────────────────────────────
         /// <summary>
         /// Minimum reserve in % of total capacity (0-100): the planner never discharges below it.

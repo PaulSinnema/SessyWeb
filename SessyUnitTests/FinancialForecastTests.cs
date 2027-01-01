@@ -37,7 +37,7 @@ namespace SessyTests.Services
         ];
 
         private static FinancialForecast Run(bool netting, SupplierTerms? supplier = null)
-            => FinancialForecastService.Calculate("t", new DateTime(2026, 1, 1), new DateTime(2026, 1, 2), Flows,
+            => EnergyCalculator.YearlyBill("t", new DateTime(2026, 1, 1), new DateTime(2026, 1, 2), Flows,
                 _ => Tariffs(netting), _ => supplier ?? Supplier());
 
         [Fact]
@@ -75,7 +75,7 @@ namespace SessyTests.Services
         {
             // Export at 18:00 falls under the second supplier, which pays instead of charging.
             var switchAt = new DateTime(2026, 1, 1, 15, 0, 0);
-            var f = FinancialForecastService.Calculate("t", new DateTime(2026, 1, 1), new DateTime(2026, 1, 2), Flows,
+            var f = EnergyCalculator.YearlyBill("t", new DateTime(2026, 1, 1), new DateTime(2026, 1, 2), Flows,
                 _ => Tariffs(false), t => t < switchAt ? Supplier() : Supplier(returnCompensation: -0.02));
 
             Assert.Equal(4.0 * 0.32, f.ExportRevenueEur, 6);
@@ -87,7 +87,7 @@ namespace SessyTests.Services
         private static readonly DateTime Day = new(2026, 1, 1);
 
         private static FinancialForecast Battery(bool netting, SupplierTerms supplier, params GridFlow[] flows)
-            => FinancialForecastService.Calculate("t", Day, Day.AddDays(1), flows, _ => Tariffs(netting), _ => supplier);
+            => EnergyCalculator.YearlyBill("t", Day, Day.AddDays(1), flows, _ => Tariffs(netting), _ => supplier);
 
         // Night: 5 kWh from the grid into the battery. Evening: battery returns 4 kWh to the grid.
         private static readonly GridFlow GridCharge = new(Day.AddHours(3), 5.0, 0.0, 0.10, false, BatteryChargeKWh: 5.0);
@@ -120,16 +120,27 @@ namespace SessyTests.Services
         }
 
         [Fact]
-        public void Mixed_stock_refunds_only_the_grid_share()
+        public void Mixed_stock_refunds_no_more_than_was_charged_from_the_grid()
         {
-            // 3 kWh grid + 1 kWh solar in store: 75 % of the battery export is grid electricity.
+            // 3 kWh grid + 1 kWh solar in store, all 4 kWh returned: 3 kWh was taxed.
             var grid = new GridFlow(Day.AddHours(3), 3.0, 0.0, 0.10, false, BatteryChargeKWh: 3.0);
             var solar = new GridFlow(Day.AddHours(12), 0.0, 0.0, 0.05, true, BatteryChargeKWh: 1.0);
-            var export = new GridFlow(Day.AddHours(19), 0.0, 2.0, 0.30, false, BatteryDischargeKWh: 2.0);
 
-            var f = Battery(false, Supplier(taxCorrection: true), grid, solar, export);
+            var f = Battery(false, Supplier(taxCorrection: true), grid, solar, BatteryExport);
 
-            Assert.Equal(2.0 * 0.75 * 0.10 * 1.21, f.StorageTaxRefundEur, 6);
+            Assert.Equal(3.0 * 0.10 * 1.21, f.StorageTaxRefundEur, 6);
+        }
+
+        [Fact]
+        public void Losses_are_not_refunded()
+        {
+            var taxes = Tariffs(false);
+            var supplier = Supplier(taxCorrection: true);
+            var drained = new GridFlow(Day.AddHours(19), 0.0, 5.0, 0.30, false, BatteryDischargeKWh: 5.0);
+
+            var f = EnergyCalculator.YearlyBill("t", Day, Day.AddDays(1), [GridCharge, drained], _ => taxes, _ => supplier, roundTrip: 0.8);
+
+            Assert.Equal(5.0 * 0.8 * 0.10 * 1.21, f.StorageTaxRefundEur, 6);
         }
 
         [Fact]
@@ -152,17 +163,14 @@ namespace SessyTests.Services
         }
 
         [Fact]
-        public void BatteryStock_drains_both_parts_in_proportion()
+        public void The_house_draws_on_the_grid_electricity_first()
         {
-            var stock = new FinancialForecastService.BatteryStock();
-            stock.Step(new GridFlow(Day, 3.0, 0.0, 0.1, BatteryChargeKWh: 3.0));
-            stock.Step(new GridFlow(Day, 0.0, 0.0, 0.1, BatteryChargeKWh: 1.0));
+            // 3 kWh grid in store: 1 kWh to the house, then 2.5 kWh exported, of which 2 kWh is left to refund.
+            double stock = 3.0;
+            double refundable = EnergyCalculator.Refundable(ref stock, EnergyCalculator.FromMeter(0.0, 2.5, 0.0, 3.5), 1.0, 1.0);
 
-            var (export, gridExport) = stock.Step(new GridFlow(Day, 0.0, 1.0, 0.1, BatteryDischargeKWh: 2.0));
-
-            Assert.Equal((1.0, 0.75), (export, gridExport));
-            Assert.Equal(1.5, stock.GridKWh, 9);
-            Assert.Equal(0.5, stock.SolarKWh, 9);
+            Assert.Equal(2.0, refundable, 9);
+            Assert.Equal(0.0, stock, 9);
         }
 
         [Fact]

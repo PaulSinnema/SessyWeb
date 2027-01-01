@@ -15,6 +15,10 @@
             return sorted.Count % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2.0;
         }
 
+        /// <summary>Limits a value; unlike Math.Clamp it accepts max below min, and then returns min or max.</summary>
+        public static double Clamp(double value, double min, double max)
+            => value < min ? min : (value > max ? max : value);
+
         /// <summary>
         /// Linear-interpolated percentile of a list that is already sorted ascending.
         /// Returns 0 for an empty list, so a caller with no data gets a neutral answer.

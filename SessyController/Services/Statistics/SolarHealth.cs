@@ -1,4 +1,6 @@
-﻿namespace SessyController.Services.Statistics
+﻿using SessyCommon.Extensions;
+
+namespace SessyController.Services.Statistics
 {
     /// <summary>Performance ratio of one month: measured production ÷ what the radiation and kWp would give.</summary>
     public sealed record SolarMonth(DateTime Month, double PerformanceRatio);
@@ -34,20 +36,20 @@
             if (kWp <= 0.0 || solarKWhByQuarter.Count == 0 || radiationByHour.Count == 0)
                 return null;
 
-            var thisMonth = new DateTime(now.Year, now.Month, 1);
+            var thisMonth = now.MonthStart();
 
             // Hours the inverter may have been throttled (negative price) say nothing about the panels:
             // left out on both sides, so the ratio of the rest of the month stays fair.
             bool Excluded(DateTime hour) => excludedHours != null && excludedHours.Contains(hour);
 
             var produced = solarKWhByQuarter
-                .Where(kv => !Excluded(new DateTime(kv.Key.Year, kv.Key.Month, kv.Key.Day, kv.Key.Hour, 0, 0)))
-                .GroupBy(kv => new DateTime(kv.Key.Year, kv.Key.Month, 1))
+                .Where(kv => !Excluded(kv.Key.DateHour()))
+                .GroupBy(kv => kv.Key.MonthStart())
                 .ToDictionary(g => g.Key, g => g.Sum(kv => kv.Value));
 
             var theoretical = radiationByHour
                 .Where(kv => !Excluded(kv.Key.Date.Date.AddHours(kv.Key.Hour)))
-                .GroupBy(kv => new DateTime(kv.Key.Date.Year, kv.Key.Date.Month, 1))
+                .GroupBy(kv => kv.Key.Date.MonthStart())
                 .ToDictionary(g => g.Key, g => g.Sum(kv => kv.Value / 1000.0 * kWp));
 
             // Complete, bright enough months that have both production and radiation.

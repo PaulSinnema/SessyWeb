@@ -118,11 +118,11 @@ namespace SessyController.Services.InverterServices
 
             foreach (var powerSystemConfig in PowerSystemConfig.Endpoints)
             {
-                var level = _timeZoneService.GetSunlightLevel(_settingsConfig.Latitude, _settingsConfig.Longitude);
+                bool daylight = _timeZoneService.IsDaylight(_settingsConfig.Latitude, _settingsConfig.Longitude);
 
                 foreach (var config in powerSystemConfig.Value)
                 {
-                    if (level == SolCalc.Data.SunlightLevel.Daylight)
+                    if (daylight)
                     {
                         // NaN signals a corrupt Modbus scale factor. Read into a local and check
                         // it BEFORE publishing: assigning it and filtering afterwards left the

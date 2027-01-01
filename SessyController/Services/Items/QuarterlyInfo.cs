@@ -1,4 +1,5 @@
-﻿using SessyCommon.Configurations;
+﻿using SessyCommon;
+using SessyCommon.Configurations;
 using SessyCommon.Enums;
 using SessyCommon.Extensions;
 using SessyCommon.Services;
@@ -278,7 +279,7 @@ namespace SessyController.Services.Items
         /// SolarPowerPerQuarterHour is already in kWh → × 1000 = Wh per quarter.
         /// </summary>
         public double NetLoadWh =>
-            EstimatedConsumptionPerQuarterInWatts * 0.25 - SolarPowerPerQuarterHour * 1000.0;
+            EstimatedConsumptionPerQuarterInWatts * Units.QuarterHours - SolarPowerPerQuarterHour * 1000.0;
 
         public bool SellingPriceIsNegative => SellingPrice < 0.0;
 
@@ -292,37 +293,18 @@ namespace SessyController.Services.Items
         /// Cash-flow estimate for one quarter, for visualization only (battery-only).
         /// This is not used by the MILP; the MILP objective is computed directly.
         ///
-        /// Both sides are split by where the energy actually goes, mirroring
-        /// MeasurementView.DischargeValueEur / GridChargeCostEur:
-        ///  - charging: only the grid-fed part costs money; solar surplus flowing into the
-        ///    battery never crosses the meter and is free.
-        ///  - discharging: the part covering the household deficit avoids an import at the
-        ///    buying price; only the remainder is exported at the selling price.
-        /// Valuing everything at a single price produced bogus figures in both directions —
-        /// large negative "revenue" for quarters storing their own solar, and understated
-        /// revenue for quarters merely covering the house.
+        /// Battery energy is split and valued as everywhere else, see EnergyCalculator: stored solar is
+        /// free, covering the house avoids buying, the rest is sold at the battery's selling price. The
+        /// storage tax refund is not in it: that depends on what is in store at that moment.
         /// </summary>
         public double Profit
         {
             get
             {
-                // Use planned powers as the basis for a simple per-quarter profit estimate.
-                // Quarter energy = W * 0.25h -> Wh, /1000 -> kWh
-                double chargeKWh = (PlannedChargePowerW * 0.25) / 1000.0;
-                double dischargeKWh = (PlannedDischargePowerW * 0.25) / 1000.0;
+                var flow = EnergyCalculator.FromPlan(Units.QuarterKWh(PlannedChargePowerW), Units.QuarterKWh(PlannedDischargePowerW), NetLoadWh / 1000.0);
+                var price = new EnergyPrice(BuyingPrice, SellingPrice, BatterySellingPrice, StorageTaxRefund);
 
-                // NetLoadWh < 0 means solar surplus, > 0 means a household deficit.
-                double solarSurplusKWh = Math.Max(0.0, -NetLoadWh) / 1000.0;
-                double deficitKWh = Math.Max(0.0, NetLoadWh) / 1000.0;
-
-                double gridChargeKWh = Math.Max(0.0, chargeKWh - solarSurplusKWh);
-
-                double selfUsedKWh = Math.Min(dischargeKWh, deficitKWh);
-                double exportedKWh = dischargeKWh - selfUsedKWh;
-
-                return selfUsedKWh * BuyingPrice
-                     + exportedKWh * SellingPrice
-                     - gridChargeKWh * BuyingPrice;
+                return EnergyCalculator.DischargeValue(flow, price, refundableKWh: 0.0) - EnergyCalculator.ChargeCost(flow, BuyingPrice);
             }
         }
 

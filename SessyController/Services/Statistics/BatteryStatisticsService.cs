@@ -75,11 +75,7 @@ namespace SessyController.Services.Statistics
 
             // The table holds duplicate quarters; count each one once.
             var measurements = QuarterlyFactsService.NewestPerQuarter(measurementsTask.Result);
-            var storageGroupIds = groupsTask.Result.Where(g => g.Category == InvestmentCategory.Storage).Select(g => g.Id).ToHashSet();
-
-            var batteries = investmentsTask.Result
-                .Where(i => i.InvestmentGroupId.HasValue && storageGroupIds.Contains(i.InvestmentGroupId.Value) && i.CapacityWh > 0.0)
-                .ToList();
+            var batteries = Investment.Batteries(investmentsTask.Result, groupsTask.Result);
 
             // Configured capacity first; the investments are the fallback.
             var capacityKWh = _batteryContainer.GetTotalCapacity() / 1000.0;
@@ -109,15 +105,17 @@ namespace SessyController.Services.Statistics
                 var list = month.ToList();
                 var charged = list.Sum(m => m.BatteryChargedKWh);
                 var discharged = list.Sum(m => m.BatteryDischargedKWh);
-                // What crossed the meter in the same quarter came from or went to the grid, never more than the battery did.
-                var fromGrid = list.Sum(m => Math.Min(m.BatteryChargedKWh, grid.GetValueOrDefault(m.Time).importWh / 1000.0));
-                var toGrid = list.Sum(m => Math.Min(m.BatteryDischargedKWh, grid.GetValueOrDefault(m.Time).exportWh / 1000.0));
+                var flows = list.Select(m =>
+                {
+                    var (importWh, exportWh) = grid.GetValueOrDefault(m.Time);
+                    return EnergyCalculator.FromMeter(importWh / 1000.0, exportWh / 1000.0, m.BatteryChargedKWh, m.BatteryDischargedKWh);
+                }).ToList();
                 var unmetered = list.Where(m => !grid.ContainsKey(m.Time)).ToList();
                 var roundTrip = BatteryEfficiencyService.RoundTrip(list);
                 var cycles = capacityKWh > 0.0 ? discharged / capacityKWh : 0.0;
 
                 cumulative += cycles;
-                months.Add(new BatteryMonth(month.Key, charged, discharged, fromGrid, toGrid,
+                months.Add(new BatteryMonth(month.Key, charged, discharged, flows.Sum(f => f.GridChargeKWh), flows.Sum(f => f.BatteryExportKWh),
                     unmetered.Sum(m => m.BatteryChargedKWh), unmetered.Sum(m => m.BatteryDischargedKWh), roundTrip * 100.0, cycles, cumulative));
             }
 

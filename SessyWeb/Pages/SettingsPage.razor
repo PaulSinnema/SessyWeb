@@ -44,16 +44,6 @@
                                 </RadzenRow>
                             </RadzenFieldset>
 
-                            @* ── Solar ───────────────────────────────────────── *@
-                            <RadzenFieldset Text="@T("Solar")">
-                                <RadzenRow Gap="1rem">
-                                    <RadzenColumn Size="12" SizeMD="4">
-                                        <RadzenLabel Text="@T("Annual production (kWh)")" />
-                                        <RadzenNumeric @bind-Value="_settings.SolarAnnualProductionKWh" Format="F0" Style="width:100%" />
-                                    </RadzenColumn>
-                                </RadzenRow>
-                            </RadzenFieldset>
-
                             @* ── Battery control ──────────────────────────────── *@
                             <RadzenFieldset Text="@T("Battery control")">
                                 <RadzenRow Gap="1rem">
